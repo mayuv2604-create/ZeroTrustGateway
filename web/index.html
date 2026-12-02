@@ -1,0 +1,158 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Zero-Trust API Gateway & Token Vault</title>
+  <style>
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
+    body { margin: 0; padding: 24px; background: #0b0f19; color: #f8fafc; }
+    h1 { margin: 0 0 6px; font-size: 24px; }
+    .sub { color: #94a3b8; margin-bottom: 20px; font-size: 14px; }
+    .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; margin-bottom: 20px; }
+    .card { background: #111827; border: 2px solid #1f2937; border-radius: 10px; padding: 16px; }
+    .stat-label { font-size: 12px; text-transform: uppercase; letter-spacing: 0.08em; color: #94a3b8; }
+    .stat-val { font-size: 32px; font-weight: 800; margin-top: 6px; }
+    .green { color: #22c55e; }
+    .red { color: #ef4444; }
+    .blue { color: #38bdf8; }
+    .controls { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 16px; }
+    button {
+      padding: 10px 16px; border: none; border-radius: 8px; font-weight: 700;
+      cursor: pointer; font-size: 14px; color: #0b0f19;
+    }
+    .btn-issue { background: #38bdf8; }
+    .btn-allow { background: #22c55e; }
+    .btn-attack { background: #f59e0b; }
+    .btn-revoke { background: #ef4444; color: #ffffff; }
+    .token-box {
+      background: #020617; border: 1px solid #334155; padding: 12px;
+      border-radius: 8px; font-family: monospace; font-size: 14px; margin-bottom: 20px;
+      display: flex; justify-content: space-between; align-items: center;
+    }
+    .badge { padding: 4px 10px; border-radius: 999px; font-size: 12px; font-weight: 700; }
+    .badge-allowed { background: #14532d; color: #4ade80; border: 1px solid #22c55e; }
+    .badge-blocked { background: #7f1d1d; color: #fca5a5; border: 1px solid #ef4444; }
+    table { width: 100%; border-collapse: collapse; margin-top: 10px; font-size: 14px; }
+    th, td { text-align: left; padding: 10px 12px; border-bottom: 1px solid #1f2937; }
+    th { color: #94a3b8; font-size: 12px; text-transform: uppercase; }
+    #lastResult { margin-bottom: 16px; font-family: monospace; font-size: 13px; color: #cbd5e1; }
+  </style>
+</head>
+<body>
+  <h1>Zero-Trust API Gateway & Token Vault</h1>
+  <div class="sub">High-Contrast Control Panel & Live Telemetry Monitor</div>
+
+  <div class="grid">
+    <div class="card">
+      <div class="stat-label">Allowed Requests</div>
+      <div class="stat-val green" id="allowedCount">0</div>
+    </div>
+    <div class="card">
+      <div class="stat-label">Blocked Requests</div>
+      <div class="stat-val red" id="blockedCount">0</div>
+    </div>
+    <div class="card">
+      <div class="stat-label">Total Traffic</div>
+      <div class="stat-val blue" id="totalCount">0</div>
+    </div>
+  </div>
+
+  <div class="card" style="margin-bottom: 20px;">
+    <div class="controls">
+      <button class="btn-issue" onclick="issueToken()">1. Issue New Token (60s)</button>
+      <button class="btn-allow" onclick="sendValidRequest()">2. Send Valid Request</button>
+      <button class="btn-attack" onclick="simulateAttack()">3. Simulate Hacker (No Token)</button>
+      <button class="btn-revoke" onclick="revokeToken()">4. Kill Switch (Revoke Token)</button>
+    </div>
+
+    <div class="token-box">
+      <span>Active Token: <strong id="activeToken">None</strong></span>
+      <span id="tokenStatus" class="sub" style="margin:0;">Click "Issue New Token"</span>
+    </div>
+
+    <div id="lastResult">Last Response: Waiting for action...</div>
+  </div>
+
+  <div class="card">
+    <div class="stat-label">Live Audit Feed (Latest 30 Events)</div>
+    <table>
+      <thead>
+        <tr>
+          <th>Time</th>
+          <th>Route</th>
+          <th>Decision</th>
+          <th>Reason</th>
+        </tr>
+      </thead>
+      <tbody id="eventsBody">
+        <tr><td colspan="4" style="color:#64748b;">No traffic recorded yet.</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <script>
+    let currentToken = "";
+
+    async function issueToken() {
+      const res = await fetch("/token/issue");
+      const data = await res.json();
+      currentToken = data.token;
+      document.getElementById("activeToken").textContent = currentToken;
+      document.getElementById("tokenStatus").textContent = "Valid for " + data.expiresInSeconds + "s";
+      document.getElementById("lastResult").textContent = "Issued Token: " + JSON.stringify(data);
+    }
+
+    async function sendValidRequest() {
+      const url = currentToken ? `/api/data?token=${currentToken}` : "/api/data";
+      const res = await fetch(url);
+      const data = await res.json();
+      document.getElementById("lastResult").textContent = `HTTP ${res.status}: ` + JSON.stringify(data);
+      refreshTelemetry();
+    }
+
+    async function simulateAttack() {
+      const res = await fetch("/api/data?token=fake_hacker_token");
+      const data = await res.json();
+      document.getElementById("lastResult").textContent = `HTTP ${res.status}: ` + JSON.stringify(data);
+      refreshTelemetry();
+    }
+
+    async function revokeToken() {
+      if (!currentToken) {
+        document.getElementById("lastResult").textContent = "No active token to revoke.";
+        return;
+      }
+      const res = await fetch(`/token/revoke?token=${currentToken}`);
+      const data = await res.json();
+      document.getElementById("tokenStatus").textContent = "REVOKED";
+      document.getElementById("lastResult").textContent = `Kill Switch: ` + JSON.stringify(data);
+    }
+
+    async function refreshTelemetry() {
+      const res = await fetch("/telemetry");
+      const data = await res.json();
+      document.getElementById("allowedCount").textContent = data.allowed;
+      document.getElementById("blockedCount").textContent = data.blocked;
+      document.getElementById("totalCount").textContent = data.total;
+
+      const tbody = document.getElementById("eventsBody");
+      if (!data.events.length) {
+        tbody.innerHTML = '<tr><td colspan="4" style="color:#64748b;">No traffic recorded yet.</td></tr>';
+        return;
+      }
+
+      tbody.innerHTML = data.events.map(ev => `
+        <tr>
+          <td>${ev.time}</td>
+          <td>${ev.path}</td>
+          <td><span class="badge ${ev.status === 'ALLOWED' ? 'badge-allowed' : 'badge-blocked'}">${ev.status}</span></td>
+          <td>${ev.reason}</td>
+        </tr>
+      `).join("");
+    }
+
+    refreshTelemetry();
+  </script>
+</body>
+</html>
