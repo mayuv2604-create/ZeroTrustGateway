@@ -11,7 +11,6 @@ public class GatewayGuard {
         this.vault = vault;
     }
 
-    // Extracts token from "Authorization: Bearer <token>" header OR "?token=<token>" query param
     public String extractToken(HttpExchange exchange) {
         String authHeader = exchange.getRequestHeaders().getFirst("Authorization");
         if (authHeader != null && authHeader.startsWith("Bearer ")) {
@@ -29,14 +28,19 @@ public class GatewayGuard {
         return null;
     }
 
-    // Evaluates whether the request is allowed under Zero-Trust rules
-    public Decision checkRequest(HttpExchange exchange) {
+    public Decision checkRequest(HttpExchange exchange, String requiredRole) {
         String token = extractToken(exchange);
-        if (vault.isValid(token)) {
-            return new Decision(true, 200, "ALLOWED", "VALID");
+        if (!vault.isValid(token)) {
+            String reason = vault.getFailureReason(token);
+            return new Decision(false, 401, "BLOCKED", reason);
         }
-        String reason = vault.getFailureReason(token);
-        return new Decision(false, 401, "BLOCKED", reason);
+
+        String actualRole = vault.getRole(token);
+        if ("ADMIN".equalsIgnoreCase(requiredRole) && !"ADMIN".equalsIgnoreCase(actualRole)) {
+            return new Decision(false, 403, "BLOCKED", "INSUFFICIENT_ROLE");
+        }
+
+        return new Decision(true, 200, "ALLOWED", "VALID (" + actualRole + ")");
     }
 
     public static class Decision {
