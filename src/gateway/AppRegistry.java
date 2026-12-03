@@ -1,10 +1,15 @@
 package gateway;
 
+import db.DatabaseManager;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
+import java.sql.Connection;
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
+import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -15,6 +20,7 @@ public class AppRegistry {
 
     private static final Path STORE_FILE = Path.of("apps.db");
     private final Map<String, AppEntry> apps = new LinkedHashMap<>();
+    private final DatabaseManager db;
 
     public static class AppEntry {
         public final String id;
@@ -45,7 +51,24 @@ public class AppRegistry {
     }
 
     public AppRegistry() {
-        // Default curated Company APIs (Option B)
+        this(null);
+    }
+
+    public AppRegistry(DatabaseManager db) {
+        this.db = db;
+        seedDefaultAppsInMemory();
+        if (useDatabase()) {
+            syncDefaultsAndLoadFromDatabase();
+        } else {
+            loadFromDisk();
+        }
+    }
+
+    private boolean useDatabase() {
+        return db != null && db.isEnabled();
+    }
+
+    private void seedDefaultAppsInMemory() {
         apps.put("company-posts", new AppEntry(
                 "company-posts",
                 "Company Feed API",
@@ -60,7 +83,6 @@ public class AppRegistry {
                 "COMPANY",
                 true
         ));
-        loadFromDisk();
     }
 
     public synchronized AppEntry getApp(String id) {
@@ -92,7 +114,12 @@ public class AppRegistry {
 
         AppEntry entry = new AppEntry(id, cleanName, cleanUrl, "USER", true);
         apps.put(id, entry);
-        saveToDisk();
+
+        if (useDatabase()) {
+            insertAppInDatabase(entry);
+        } else {
+            saveToDisk();
+        }
         return new RegisterResult(true, entry, null);
     }
 
@@ -100,7 +127,12 @@ public class AppRegistry {
         AppEntry entry = apps.get(id);
         if (entry == null) return null;
         entry.enabled = !entry.enabled;
-        saveToDisk();
+
+        if (useDatabase()) {
+            updateAppStatusInDatabase(entry.id, entry.enabled);
+        } else {
+            saveToDisk();
+        }
         return entry;
     }
 
@@ -110,7 +142,12 @@ public class AppRegistry {
             return false;
         }
         apps.remove(id);
-        saveToDisk();
+
+        if (useDatabase()) {
+            deleteAppFromDatabase(id);
+        } else {
+            saveToDisk();
+        }
         return true;
     }
 
@@ -135,6 +172,84 @@ public class AppRegistry {
         );
     }
 
+    private void syncDefaultsAndLoadFromDatabase() {
+        String insertDefaultSql = """
+                INSERT INTO apps (id, name, target_url, type, enabled)
+                VALUES (?, ?, ?, ?, ?)
+                ON CONFLICT (id) DO NOTHING
+                """;
+        String selectAllSql = "SELECT id, name, target_url, type, enabled FROM apps ORDER BY created_at ASC, id ASC";
+
+        try (Connection conn = db.getConnection()) {
+            try (PreparedStatement ps = conn.prepareStatement(insertDefaultSql)) {
+                for (AppEntry def : apps.values()) {
+                    ps.setString(1, def.id);
+                    ps.setString(2, def.name);
+                    ps.setString(3, def.targetUrl);
+                    ps.setString(4, def.type);
+                    ps.setBoolean(5, def.enabled);
+                    ps.executeUpdate();
+                }
+            }
+
+            Map<String, AppEntry> loaded = new LinkedHashMap<>();
+            try (PreparedStatement ps = conn.prepareStatement(selectAllSql);
+                 ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    AppEntry entry = new AppEntry(
+                            rs.getString("id"),
+                            rs.getString("name"),
+                            rs.getString("target_url"),
+                            rs.getString("type"),
+                            rs.getBoolean("enabled")
+                    );
+                    loaded.put(entry.id, entry);
+                }
+            }
+            if (!loaded.isEmpty()) {
+                apps.clear();
+                apps.putAll(loaded);
+            }
+        } catch (SQLException e) {
+            System.err.println("Warning: Failed to load apps from Neon DB: " + e.getMessage());
+        }
+    }
+
+    private void insertAppInDatabase(AppEntry app) {
+        String sql = "INSERT INTO apps (id, name, target_url, type, enabled) VALUES (?, ?, ?, ?, ?)";
+        try (Connection conn = db.getConnection(); PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setString(1, app.id);
+            ps.setString(2, app.name);
+            ps.setString(3, app.targetUrl);
+            ps.setString(4, app.type);
+            ps.setBoolean(5, app.enabled);
+            ps.executeUpdate();
+        } catch (SQLException e) {
+            System.err.println("Warning: Failed to save app to Neon DB: " + e.getMessage());
+        }
+    }
+
+    private void updateAppStatusInDatabase(String id, boolean enabled) {
+        String sql = "UPDATE apps SET enabled = ? WHERE id = ?";
+        try (Connection conn = db.getConnection(); PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setBoolean(1, enabled);
+            ps.setString(2, id);
+            ps.executeUpdate();
+        } catch (SQLException e) {
+            System.err.println("Warning: Failed to update app status in Neon DB: " + e.getMessage());
+        }
+    }
+
+    private void deleteAppFromDatabase(String id) {
+        String sql = "DELETE FROM apps WHERE id = ? AND type <> 'COMPANY'";
+        try (Connection conn = db.getConnection(); PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setString(1, id);
+            ps.executeUpdate();
+        } catch (SQLException e) {
+            System.err.println("Warning: Failed to delete app from Neon DB: " + e.getMessage());
+        }
+    }
+
     private void loadFromDisk() {
         if (!Files.exists(STORE_FILE)) return;
         try {
@@ -144,12 +259,7 @@ public class AppRegistry {
                 if (trimmed.isEmpty()) continue;
                 String[] parts = trimmed.split("\\|", -1);
                 if (parts.length < 5) continue;
-                String id = parts[0];
-                String name = parts[1];
-                String targetUrl = parts[2];
-                String type = parts[3];
-                boolean enabled = Boolean.parseBoolean(parts[4]);
-                apps.put(id, new AppEntry(id, name, targetUrl, type, enabled));
+                apps.put(parts[0], new AppEntry(parts[0], parts[1], parts[2], parts[3], Boolean.parseBoolean(parts[4])));
             }
         } catch (IOException e) {
             System.err.println("Warning: Failed to load apps.db: " + e.getMessage());

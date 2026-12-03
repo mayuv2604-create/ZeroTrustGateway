@@ -1,10 +1,15 @@
 package telemetry;
 
+import db.DatabaseManager;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
+import java.sql.Connection;
+import java.sql.PreparedStatement;
+import java.sql.ResultSet;
+import java.sql.SQLException;
 import java.time.LocalTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayDeque;
@@ -21,9 +26,23 @@ public class TelemetryLogger {
     private final AtomicLong allowedCount = new AtomicLong(0);
     private final AtomicLong blockedCount = new AtomicLong(0);
     private final Deque<String> recentEvents = new ArrayDeque<>();
+    private final DatabaseManager db;
 
     public TelemetryLogger() {
-        loadFromDisk();
+        this(null);
+    }
+
+    public TelemetryLogger(DatabaseManager db) {
+        this.db = db;
+        if (useDatabase()) {
+            loadFromDatabase();
+        } else {
+            loadFromDisk();
+        }
+    }
+
+    private boolean useDatabase() {
+        return db != null && db.isEnabled();
     }
 
     public synchronized void record(String path, String status, String reason) {
@@ -40,17 +59,18 @@ public class TelemetryLogger {
 
         String time = LocalTime.now().format(TIME_FMT);
         String normalizedStatus = allowed ? "ALLOWED" : "BLOCKED";
-        String jsonLine = String.format(
-                "{\"time\":\"%s\",\"path\":\"%s\",\"status\":\"%s\",\"reason\":\"%s\",\"latencyMs\":%d}",
-                escape(time), escape(path), normalizedStatus, escape(reason), latencyMs
-        );
+        String jsonLine = formatEventJson(time, path, normalizedStatus, reason, latencyMs);
 
         recentEvents.addFirst(jsonLine);
         if (recentEvents.size() > MAX_EVENTS) {
             recentEvents.removeLast();
         }
 
-        appendToDisk(jsonLine);
+        if (useDatabase()) {
+            insertEventInDatabase(time, path, normalizedStatus, reason, latencyMs);
+        } else {
+            appendToDisk(jsonLine);
+        }
     }
 
     public synchronized String toJson() {
@@ -62,6 +82,65 @@ public class TelemetryLogger {
         sb.append("\"events\":[").append(String.join(",", recentEvents)).append("]");
         sb.append("}");
         return sb.toString();
+    }
+
+    private String formatEventJson(String time, String path, String status, String reason, long latencyMs) {
+        return String.format(
+                "{\"time\":\"%s\",\"path\":\"%s\",\"status\":\"%s\",\"reason\":\"%s\",\"latencyMs\":%d}",
+                escape(time), escape(path), escape(status), escape(reason), latencyMs
+        );
+    }
+
+    private void insertEventInDatabase(String time, String path, String status, String reason, long latencyMs) {
+        String sql = "INSERT INTO audit_logs (event_time, path, status, reason, latency_ms) VALUES (?, ?, ?, ?, ?)";
+        try (Connection conn = db.getConnection(); PreparedStatement ps = conn.prepareStatement(sql)) {
+            ps.setString(1, time);
+            ps.setString(2, path);
+            ps.setString(3, status);
+            ps.setString(4, reason);
+            ps.setLong(5, latencyMs);
+            ps.executeUpdate();
+        } catch (SQLException e) {
+            System.err.println("Warning: Failed to insert audit log in Neon DB: " + e.getMessage());
+        }
+    }
+
+    private void loadFromDatabase() {
+        String countSql = "SELECT status, COUNT(*) AS cnt FROM audit_logs GROUP BY status";
+        String recentSql = "SELECT event_time, path, status, reason, latency_ms FROM audit_logs ORDER BY id DESC LIMIT ?";
+
+        try (Connection conn = db.getConnection()) {
+            try (PreparedStatement ps = conn.prepareStatement(countSql);
+                 ResultSet rs = ps.executeQuery()) {
+                while (rs.next()) {
+                    String st = rs.getString("status");
+                    long cnt = rs.getLong("cnt");
+                    if ("ALLOWED".equalsIgnoreCase(st)) {
+                        allowedCount.set(cnt);
+                    } else if ("BLOCKED".equalsIgnoreCase(st)) {
+                        blockedCount.set(cnt);
+                    }
+                }
+            }
+
+            try (PreparedStatement ps = conn.prepareStatement(recentSql)) {
+                ps.setInt(1, MAX_EVENTS);
+                try (ResultSet rs = ps.executeQuery()) {
+                    while (rs.next()) {
+                        String jsonLine = formatEventJson(
+                                rs.getString("event_time"),
+                                rs.getString("path"),
+                                rs.getString("status"),
+                                rs.getString("reason"),
+                                rs.getLong("latency_ms")
+                        );
+                        recentEvents.addLast(jsonLine);
+                    }
+                }
+            }
+        } catch (SQLException e) {
+            System.err.println("Warning: Failed to load audit logs from Neon DB: " + e.getMessage());
+        }
     }
 
     private void appendToDisk(String jsonLine) {

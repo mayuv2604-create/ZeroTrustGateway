@@ -1,5 +1,6 @@
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
+import db.DatabaseManager;
 import gateway.AppRegistry;
 import gateway.GatewayGuard;
 import gateway.ProxyRouter;
@@ -23,11 +24,12 @@ public class Main {
         String portEnv = System.getenv("PORT");
         int port = (portEnv != null && !portEnv.isBlank()) ? Integer.parseInt(portEnv) : 8080;
 
+       DatabaseManager db = new DatabaseManager();
         TokenVault vault = new TokenVault();
         GatewayGuard guard = new GatewayGuard(vault);
-        TelemetryLogger telemetry = new TelemetryLogger();
+        TelemetryLogger telemetry = new TelemetryLogger(db);
         RateLimiter rateLimiter = new RateLimiter(5, 10);
-        AppRegistry appRegistry = new AppRegistry();
+        AppRegistry appRegistry = new AppRegistry(db);
         ProxyRouter proxyRouter = new ProxyRouter();
 
         HttpServer server = HttpServer.create(new InetSocketAddress(port), 0);
@@ -44,9 +46,10 @@ public class Main {
             serveHtml(exchange, Path.of("web", "admin.html"), "Admin UI (web/admin.html) not created yet");
         });
 
-        server.createContext("/health", exchange -> {
+       server.createContext("/health", exchange -> {
             if (handleCorsPreflight(exchange)) return;
-            sendJson(exchange, 200, "{\"status\": \"UP\", \"service\": \"Zero-Trust API Gateway\"}");
+            String storage = db.isEnabled() ? "postgresql-neon" : "local-files";
+            sendJson(exchange, 200, "{\"status\": \"UP\", \"service\": \"Zero-Trust API Gateway\", \"storage\": \"" + storage + "\"}");
         });
 
         // Public Token Minting: Strictly USER role only
