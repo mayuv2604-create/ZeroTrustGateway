@@ -3,228 +3,524 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Zero-Trust API Gateway & Token Vault</title>
+  <title>Zero-Trust API Gateway — Developer Portal</title>
   <style>
     :root {
-      --bg: #0b0f19;
-      --card: #111827;
-      --border: #1f2937;
-      --text: #f8fafc;
+      --bg: #0b1120;
+      --surface: #111827;
+      --surface-2: #1e293b;
+      --border: #334155;
+      --text: #f1f5f9;
       --muted: #94a3b8;
-      --allow: #22c55e;
-      --allow-bg: #14532d;
-      --block: #ef4444;
-      --block-bg: #7f1d1d;
       --accent: #38bdf8;
+      --accent-hover: #0ea5e9;
+      --ok: #22c55e;
+      --ok-bg: rgba(34, 197, 94, 0.14);
+      --bad: #ef4444;
+      --bad-bg: rgba(239, 68, 68, 0.14);
       --warn: #f59e0b;
+      --code-bg: #020617;
     }
 
-    body.hc-mode {
+    body.high-contrast {
       --bg: #000000;
-      --card: #0a0a0a;
+      --surface: #0a0a0a;
+      --surface-2: #171717;
       --border: #ffffff;
       --text: #ffffff;
-      --muted: #d1d5db;
-      --allow: #00e5ff;
-      --allow-bg: #003b44;
-      --block: #ff9100;
-      --block-bg: #4a2500;
-      --accent: #ffe600;
-      --warn: #ff00ff;
+      --muted: #e5e5e5;
+      --accent: #ffd700;
+      --accent-hover: #ffea70;
+      --ok: #00e5ff;
+      --ok-bg: rgba(0, 229, 255, 0.18);
+      --bad: #ff6b00;
+      --bad-bg: rgba(255, 107, 0, 0.2);
+      --warn: #ffd700;
+      --code-bg: #000000;
     }
 
-    * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
-    body { margin: 0; padding: 24px; background: var(--bg); color: var(--text); }
-    .header { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; margin-bottom: 18px; }
-    h1 { margin: 0 0 4px; font-size: 24px; }
-    .sub { color: var(--muted); font-size: 14px; }
-    .grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; margin-bottom: 18px; }
-    .card { background: var(--card); border: 2px solid var(--border); border-radius: 10px; padding: 16px; }
-    .stat-label { font-size: 12px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted); }
-    .stat-val { font-size: 32px; font-weight: 800; margin-top: 6px; }
-    .c-allow { color: var(--allow); }
-    .c-block { color: var(--block); }
-    .c-accent { color: var(--accent); }
-
-    .controls { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 14px; }
-    button {
-      padding: 10px 14px; border: 2px solid transparent; border-radius: 8px;
-      font-weight: 700; cursor: pointer; font-size: 13px; color: #000000;
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+      padding: 24px 16px 48px;
     }
-    .btn-user { background: var(--accent); }
-    .btn-admin { background: #c084fc; }
-    .btn-data { background: var(--allow); }
-    .btn-secret { background: #a855f7; color: #ffffff; }
-    .btn-attack { background: var(--warn); }
-    .btn-revoke { background: var(--block); color: #ffffff; }
-    .btn-hc { background: transparent; color: var(--text); border: 2px solid var(--border); }
+
+    .container { max-width: 1080px; margin: 0 auto; }
+
+    header {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 14px;
+      padding-bottom: 18px;
+      margin-bottom: 22px;
+      border-bottom: 1px solid var(--border);
+    }
+    .brand h1 { font-size: 1.45rem; letter-spacing: -0.02em; }
+    .brand p { color: var(--muted); font-size: 0.9rem; margin-top: 2px; }
+    .header-actions { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+      gap: 18px;
+      margin-bottom: 18px;
+    }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 18px;
+      margin-bottom: 18px;
+    }
+    .grid .card { margin-bottom: 0; }
+    .card h2 { font-size: 1.05rem; margin-bottom: 6px; }
+    .card .sub { color: var(--muted); font-size: 0.86rem; margin-bottom: 14px; }
+
+    label { display: block; font-size: 0.82rem; color: var(--muted); margin-bottom: 5px; font-weight: 600; }
+    input, select {
+      width: 100%;
+      padding: 9px 11px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--surface-2);
+      color: var(--text);
+      font-size: 0.9rem;
+      margin-bottom: 12px;
+    }
+
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      padding: 9px 14px;
+      border-radius: 8px;
+      border: 1px solid transparent;
+      font-weight: 600;
+      font-size: 0.88rem;
+      cursor: pointer;
+      text-decoration: none;
+      transition: opacity 0.15s;
+    }
+    .btn:hover { opacity: 0.9; }
+    .btn-primary { background: var(--accent); color: #020617; }
+    .btn-secondary { background: var(--surface-2); color: var(--text); border-color: var(--border); }
+    .btn-row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
 
     .token-box {
-      background: #020617; border: 2px solid var(--border); padding: 12px;
-      border-radius: 8px; font-family: monospace; font-size: 13px; margin-bottom: 14px;
-      display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px;
+      background: var(--code-bg);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px;
+      font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+      font-size: 0.8rem;
+      word-break: break-all;
+      color: var(--accent);
+      min-height: 46px;
+      margin: 12px 0;
     }
-    .badge { padding: 4px 10px; border-radius: 999px; font-size: 12px; font-weight: 700; display: inline-block; }
-    .badge-allowed { background: var(--allow-bg); color: var(--allow); border: 1px solid var(--allow); }
-    .badge-blocked { background: var(--block-bg); color: var(--block); border: 1px solid var(--block); }
-    table { width: 100%; border-collapse: collapse; margin-top: 10px; font-size: 13px; }
-    th, td { text-align: left; padding: 10px 12px; border-bottom: 1px solid var(--border); }
-    th { color: var(--muted); font-size: 12px; text-transform: uppercase; }
-    #lastResult { font-family: monospace; font-size: 13px; color: var(--muted); word-break: break-all; }
+
+    .badge {
+      display: inline-block;
+      padding: 2px 9px;
+      border-radius: 999px;
+      font-size: 0.74rem;
+      font-weight: 700;
+      border: 1px solid var(--border);
+    }
+    .badge-ok { color: var(--ok); background: var(--ok-bg); border-color: var(--ok); }
+    .badge-bad { color: var(--bad); background: var(--bad-bg); border-color: var(--bad); }
+    .badge-company { color: var(--accent); background: rgba(56, 189, 248, 0.14); border-color: var(--accent); }
+    .badge-user { color: var(--warn); background: rgba(245, 158, 11, 0.14); border-color: var(--warn); }
+
+    .status-line {
+      font-size: 0.85rem;
+      margin-top: 10px;
+      padding: 8px 10px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--surface-2);
+      display: none;
+    }
+    .status-line.show { display: block; }
+    .status-line.ok { border-color: var(--ok); color: var(--ok); background: var(--ok-bg); }
+    .status-line.bad { border-color: var(--bad); color: var(--bad); background: var(--bad-bg); }
+
+    .app-list { display: flex; flex-direction: column; gap: 10px; margin-bottom: 14px; }
+    .app-item {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+      padding: 12px;
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      background: var(--surface-2);
+      cursor: pointer;
+    }
+    .app-item.active { border-color: var(--accent); outline: 1px solid var(--accent); }
+    .app-meta { font-size: 0.82rem; color: var(--muted); word-break: break-all; }
+
+    .tabs { display: flex; gap: 8px; margin-bottom: 10px; flex-wrap: wrap; }
+    .tab-btn {
+      padding: 6px 12px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      background: var(--surface-2);
+      color: var(--text);
+      font-size: 0.82rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .tab-btn.active { background: var(--accent); color: #020617; border-color: var(--accent); }
+
+    pre {
+      background: var(--code-bg);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 12px;
+      overflow-x: auto;
+      font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+      font-size: 0.8rem;
+      max-height: 260px;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+
+    .meta-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+      font-size: 0.85rem;
+      color: var(--muted);
+    }
   </style>
 </head>
 <body>
-  <div class="header">
-    <div>
-      <h1>Zero-Trust API Gateway & Token Vault</h1>
-      <div class="sub">Stage 3: HMAC-SHA256 Signed Tokens + Persistent Audit Logs</div>
-    </div>
-    <button class="btn-hc" id="hcToggle" onclick="toggleContrast()">High-Contrast Mode: OFF</button>
-  </div>
+  <div class="container">
+    <header>
+      <div class="brand">
+        <h1>Zero-Trust API Gateway — Developer Portal</h1>
+        <p>Mint short-lived USER tokens, connect to Company APIs, or shield your own backend behind our Reverse Proxy.</p>
+      </div>
+      <div class="header-actions">
+        <button class="btn btn-secondary" onclick="toggleContrast()">High-Contrast Mode</button>
+      </div>
+    </header>
 
-  <div class="grid">
-    <div class="card">
-      <div class="stat-label">Allowed (✓)</div>
-      <div class="stat-val c-allow" id="allowedCount">0</div>
-    </div>
-    <div class="card">
-      <div class="stat-label">Blocked (✕)</div>
-      <div class="stat-val c-block" id="blockedCount">0</div>
-    </div>
-    <div class="card">
-      <div class="stat-label">Total Traffic</div>
-      <div class="stat-val c-accent" id="totalCount">0</div>
-    </div>
-  </div>
+    <div class="grid">
+      <!-- 1. USER Token Minting -->
+      <section class="card">
+        <h2>1. Your Session Token (USER Only)</h2>
+        <p class="sub">HMAC-SHA256 signed Mini-JWT valid for 60 seconds. Required for all proxy and registration calls.</p>
+        <div class="btn-row">
+          <button class="btn btn-primary" onclick="issueUserToken()">Generate USER Token</button>
+          <button class="btn btn-secondary" onclick="copyText(currentToken, 'tokenStatus')">Copy Token</button>
+        </div>
+        <div class="token-box" id="tokenDisplay">No active token yet. Click "Generate USER Token".</div>
+        <div class="meta-row">
+          <span id="tokenRole">Role: —</span>
+          <span id="tokenTimer">Expires in: —</span>
+        </div>
+        <div class="status-line" id="tokenStatus"></div>
+      </section>
 
-  <div class="card" style="margin-bottom: 18px;">
-    <div class="controls">
-      <button class="btn-user" onclick="issueToken('USER')">1A. Issue USER Token</button>
-      <button class="btn-admin" onclick="issueToken('ADMIN')">1B. Issue ADMIN Token</button>
-      <button class="btn-data" onclick="callRoute('/api/data')">2A. Access /api/data</button>
-      <button class="btn-secret" onclick="callRoute('/api/admin')">2B. Access /api/admin</button>
-      <button class="btn-attack" onclick="simulateAttack()">3. Simulate Hacker</button>
-      <button class="btn-revoke" onclick="revokeToken()">4. Kill Switch (Revoke)</button>
+      <!-- 2. Shield My App (Option A) -->
+      <section class="card">
+        <h2>2. Shield My App (Register Backend URL)</h2>
+        <p class="sub">Put any public API behind our Zero-Trust token guard, rate limiter, and SSRF firewall.</p>
+        <label for="appName">App Name</label>
+        <input id="appName" type="text" placeholder="e.g., Weather Backend or Student API" />
+        <label for="appUrl">Target Backend URL (http/https public URL)</label>
+        <input id="appUrl" type="url" placeholder="https://jsonplaceholder.typicode.com/todos" />
+        <div class="btn-row">
+          <button class="btn btn-primary" onclick="registerApp()">Register & Get Proxy URL</button>
+          <button class="btn btn-secondary" onclick="testSsrfBlock()">Test SSRF Block (127.0.0.1)</button>
+        </div>
+        <div class="status-line" id="registerStatus"></div>
+      </section>
     </div>
 
-    <div class="token-box">
-      <span>Token: <strong id="activeToken">None</strong> | Role: <strong id="activeRole">-</strong></span>
-      <span id="tokenTimer" style="font-weight:700;">No active token</span>
-    </div>
+    <!-- 3. Active Protected APIs + Live Tester -->
+    <section class="card">
+      <div class="meta-row" style="margin-bottom: 10px;">
+        <div>
+          <h2>3. Protected APIs (Company + Shielded User Apps)</h2>
+          <p class="sub" style="margin-bottom: 0;">Select any API below to generate ready-to-paste integration code for your app or test it live.</p>
+        </div>
+        <button class="btn btn-secondary" onclick="loadApps()">Refresh List</button>
+      </div>
 
-    <div id="lastResult">Last Response: Waiting for action...</div>
-  </div>
+      <div class="app-list" id="appList">Loading active endpoints...</div>
 
-  <div class="card">
-    <div class="stat-label">Live Audit Feed (Latest 30 Events)</div>
-    <table>
-      <thead>
-        <tr>
-          <th>Time</th>
-          <th>Route</th>
-          <th>Decision</th>
-          <th>Reason</th>
-        </tr>
-      </thead>
-      <tbody id="eventsBody">
-        <tr><td colspan="4" style="color:var(--muted);">No traffic recorded yet.</td></tr>
-      </tbody>
-    </table>
+      <div class="grid" style="margin-top: 14px;">
+        <div>
+          <label for="subPath">Optional Sub-Path (e.g., /1 or ?_limit=2)</label>
+          <input id="subPath" type="text" value="/1" oninput="renderSnippet()" />
+          <div class="btn-row">
+            <button class="btn btn-primary" onclick="callSelectedProxy()">Send Live Proxied Request</button>
+            <button class="btn btn-secondary" onclick="testUnauthorizedAdmin()">Test /api/admin (403 RBAC)</button>
+          </div>
+          <div class="status-line" id="proxyStatus"></div>
+          <pre id="proxyOutput" style="margin-top: 10px;">Response preview will appear here...</pre>
+        </div>
+
+        <div>
+          <label>Integration Code for Your App</label>
+          <div class="tabs">
+            <button class="tab-btn active" id="tab-js" onclick="setTab('js')">JavaScript (fetch)</button>
+            <button class="tab-btn" id="tab-py" onclick="setTab('py')">Python (requests)</button>
+            <button class="tab-btn" id="tab-curl" onclick="setTab('curl')">cURL</button>
+            <button class="btn btn-secondary" style="padding: 5px 10px; font-size: 0.78rem;" onclick="copySnippet()">Copy Code</button>
+          </div>
+          <pre id="codeSnippet"></pre>
+        </div>
+      </div>
+    </section>
   </div>
 
   <script>
     let currentToken = "";
-    let countdownInterval = null;
-    let remainingSeconds = 0;
+    let expiresAt = 0;
+    let timerInterval = null;
+    let apps = [];
+    let selectedApp = null;
+    let activeTab = "js";
 
     function toggleContrast() {
-      const isOn = document.body.classList.toggle("hc-mode");
-      document.getElementById("hcToggle").textContent = "High-Contrast Mode: " + (isOn ? "ON" : "OFF");
+      document.body.classList.toggle("high-contrast");
     }
 
-    function startTimer(seconds) {
-      clearInterval(countdownInterval);
-      remainingSeconds = seconds;
-      updateTimerText();
-      countdownInterval = setInterval(() => {
-        remainingSeconds--;
-        if (remainingSeconds <= 0) {
-          clearInterval(countdownInterval);
-          document.getElementById("tokenTimer").textContent = "EXPIRED (0s)";
-        } else {
-          updateTimerText();
+    function escapeHtml(str) {
+      return String(str ?? "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
+    function setStatus(id, msg, type) {
+      const el = document.getElementById(id);
+      el.textContent = msg;
+      el.className = "status-line show " + (type || "");
+    }
+
+    async function copyText(text, statusId) {
+      if (!text) {
+        setStatus(statusId, "Nothing to copy yet — generate a token first.", "bad");
+        return;
+      }
+      await navigator.clipboard.writeText(text);
+      setStatus(statusId, "Copied to clipboard.", "ok");
+    }
+
+    async function issueUserToken() {
+      try {
+        const res = await fetch("/token/issue");
+        const data = await res.json();
+        currentToken = data.token;
+        expiresAt = Date.now() + (data.expiresInSeconds * 1000);
+        document.getElementById("tokenDisplay").textContent = currentToken;
+        document.getElementById("tokenRole").textContent = "Role: " + data.role;
+        setStatus("tokenStatus", "Signed USER token issued (valid for 60s).", "ok");
+        startTimer();
+        renderSnippet();
+      } catch (e) {
+        setStatus("tokenStatus", "Failed to issue token: " + e.message, "bad");
+      }
+    }
+
+    function startTimer() {
+      if (timerInterval) clearInterval(timerInterval);
+      const tick = () => {
+        const left = Math.max(0, Math.ceil((expiresAt - Date.now()) / 1000));
+        document.getElementById("tokenTimer").textContent = left > 0 ? `Expires in: ${left}s` : "Status: EXPIRED";
+        if (left === 0) clearInterval(timerInterval);
+      };
+      tick();
+      timerInterval = setInterval(tick, 1000);
+    }
+
+    async function loadApps() {
+      try {
+        const res = await fetch("/apps");
+        const data = await res.json();
+        apps = data.apps || [];
+        if (!selectedApp || !apps.some(a => a.id === selectedApp.id)) {
+          selectedApp = apps[0] || null;
         }
-      }, 1000);
+        renderApps();
+        renderSnippet();
+      } catch (e) {
+        document.getElementById("appList").textContent = "Failed to load endpoints.";
+      }
     }
 
-    function updateTimerText() {
-      document.getElementById("tokenTimer").textContent = `Expires in: ${remainingSeconds}s`;
-    }
-
-    async function issueToken(role) {
-      const res = await fetch(`/token/issue?role=${role}`);
-      const data = await res.json();
-      currentToken = data.token;
-      document.getElementById("activeToken").textContent = currentToken;
-      document.getElementById("activeRole").textContent = data.role;
-      startTimer(data.expiresInSeconds);
-      document.getElementById("lastResult").textContent = "Issued: " + JSON.stringify(data);
-    }
-
-    async function callRoute(route) {
-      const url = currentToken ? `${route}?token=${currentToken}` : route;
-      const res = await fetch(url);
-      const data = await res.json();
-      document.getElementById("lastResult").textContent = `HTTP ${res.status} (${route}): ` + JSON.stringify(data);
-      refreshTelemetry();
-    }
-
-    async function simulateAttack() {
-      const res = await fetch("/api/admin?token=fake_hacker_token");
-      const data = await res.json();
-      document.getElementById("lastResult").textContent = `HTTP ${res.status}: ` + JSON.stringify(data);
-      refreshTelemetry();
-    }
-
-    async function revokeToken() {
-      if (!currentToken) {
-        document.getElementById("lastResult").textContent = "No active token to revoke.";
+    function renderApps() {
+      const container = document.getElementById("appList");
+      if (!apps.length) {
+        container.textContent = "No active apps available.";
         return;
       }
-      const res = await fetch(`/token/revoke?token=${currentToken}`);
-      const data = await res.json();
-      clearInterval(countdownInterval);
-      document.getElementById("tokenTimer").textContent = "REVOKED";
-      document.getElementById("lastResult").textContent = "Kill Switch: " + JSON.stringify(data);
-    }
-
-    async function refreshTelemetry() {
-      const res = await fetch("/telemetry");
-      const data = await res.json();
-      document.getElementById("allowedCount").textContent = data.allowed;
-      document.getElementById("blockedCount").textContent = data.blocked;
-      document.getElementById("totalCount").textContent = data.total;
-
-      const tbody = document.getElementById("eventsBody");
-      if (!data.events.length) {
-        tbody.innerHTML = '<tr><td colspan="4" style="color:var(--muted);">No traffic recorded yet.</td></tr>';
-        return;
-      }
-
-      tbody.innerHTML = data.events.map(ev => {
-        const ok = ev.status === "ALLOWED";
+      container.innerHTML = apps.map(app => {
+        const isActive = selectedApp && selectedApp.id === app.id;
+        const badgeClass = app.type === "COMPANY" ? "badge-company" : "badge-user";
+        const proxyUrl = `${window.location.origin}${app.proxyPath}`;
         return `
-          <tr>
-            <td>${ev.time}</td>
-            <td>${ev.path}</td>
-            <td><span class="badge ${ok ? 'badge-allowed' : 'badge-blocked'}">${ok ? '✓ ALLOWED' : '✕ BLOCKED'}</span></td>
-            <td>${ev.reason}</td>
-          </tr>
+          <div class="app-item ${isActive ? "active" : ""}" onclick="selectApp('${escapeHtml(app.id)}')">
+            <div>
+              <strong>${escapeHtml(app.name)}</strong>
+              <span class="badge ${badgeClass}" style="margin-left: 8px;">${escapeHtml(app.type)}</span>
+              <div class="app-meta">Shielded URL: <code>${escapeHtml(proxyUrl)}</code></div>
+              <div class="app-meta">Upstream: ${escapeHtml(app.targetUrl)}</div>
+            </div>
+            <span class="badge badge-ok">ACTIVE</span>
+          </div>
         `;
       }).join("");
     }
 
-    refreshTelemetry();
+    function selectApp(id) {
+      selectedApp = apps.find(a => a.id === id) || null;
+      renderApps();
+      renderSnippet();
+    }
+
+    async function registerApp() {
+      if (!currentToken) {
+        setStatus("registerStatus", "Generate a USER token first before registering an app.", "bad");
+        return;
+      }
+      const name = document.getElementById("appName").value.trim();
+      const targetUrl = document.getElementById("appUrl").value.trim();
+      try {
+        const res = await fetch("/apps/register", {
+          method: "POST",
+          headers: {
+            "Authorization": "Bearer " + currentToken,
+            "Content-Type": "application/json"
+          },
+          body: JSON.stringify({ name, targetUrl })
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          setStatus("registerStatus", `Blocked (HTTP ${res.status}): ${data.reason || "Invalid request"}`, "bad");
+          return;
+        }
+        setStatus("registerStatus", `Registered! Shielded URL: ${window.location.origin}${data.app.proxyPath}`, "ok");
+        document.getElementById("appName").value = "";
+        document.getElementById("appUrl").value = "";
+        await loadApps();
+        selectApp(data.app.id);
+      } catch (e) {
+        setStatus("registerStatus", "Request error: " + e.message, "bad");
+      }
+    }
+
+    async function testSsrfBlock() {
+      document.getElementById("appName").value = "Localhost Attack Test";
+      document.getElementById("appUrl").value = "http://127.0.0.1:8080/health";
+      await registerApp();
+    }
+
+    async function callSelectedProxy() {
+      if (!selectedApp) {
+        setStatus("proxyStatus", "Select an API first.", "bad");
+        return;
+      }
+      const sub = document.getElementById("subPath").value.trim();
+      const url = `${selectedApp.proxyPath}${sub}`;
+      const headers = currentToken ? { "Authorization": "Bearer " + currentToken } : {};
+
+      try {
+        const res = await fetch(url, { headers });
+        const latency = res.headers.get("X-Gateway-Latency-Ms");
+        const text = await res.text();
+        let formatted = text;
+        try { formatted = JSON.stringify(JSON.parse(text), null, 2); } catch (_) {}
+
+        document.getElementById("proxyOutput").textContent = formatted;
+        const latLabel = latency ? ` | Upstream Latency: ${latency} ms` : "";
+        if (res.ok) {
+          setStatus("proxyStatus", `HTTP ${res.status} ALLOWED via ${url}${latLabel}`, "ok");
+        } else {
+          setStatus("proxyStatus", `HTTP ${res.status} BLOCKED on ${url}${latLabel}`, "bad");
+        }
+      } catch (e) {
+        setStatus("proxyStatus", "Network error: " + e.message, "bad");
+      }
+    }
+
+    async function testUnauthorizedAdmin() {
+      const headers = currentToken ? { "Authorization": "Bearer " + currentToken } : {};
+      const res = await fetch("/api/admin", { headers });
+      const data = await res.json();
+      document.getElementById("proxyOutput").textContent = JSON.stringify(data, null, 2);
+      setStatus("proxyStatus", `HTTP ${res.status} BLOCKED (${data.reason}) — USER tokens cannot reach /api/admin.`, "bad");
+    }
+
+    function setTab(tab) {
+      activeTab = tab;
+      ["js", "py", "curl"].forEach(t => {
+        document.getElementById("tab-" + t).classList.toggle("active", t === tab);
+      });
+      renderSnippet();
+    }
+
+    function renderSnippet() {
+      const origin = window.location.origin;
+      const path = selectedApp ? selectedApp.proxyPath : "/proxy/company-posts";
+      const sub = document.getElementById("subPath").value.trim();
+      const fullUrl = `${origin}${path}${sub}`;
+      const tok = currentToken || "YOUR_USER_TOKEN_HERE";
+
+      let code = "";
+      if (activeTab === "js") {
+        code = `// 1. Get a fresh USER token (or reuse one valid for 60s)
+const { token } = await fetch("${origin}/token/issue").then(r => r.json());
+
+// 2. Call your shielded endpoint through the Zero-Trust Gateway
+const res = await fetch("${fullUrl}", {
+  headers: { "Authorization": \`Bearer \${token}\` }
+});
+const data = await res.json();
+console.log(data);`;
+      } else if (activeTab === "py") {
+        code = `import requests
+
+# 1. Mint a short-lived USER token
+token = requests.get("${origin}/token/issue").json()["token"]
+
+# 2. Call the shielded Reverse Proxy endpoint
+res = requests.get(
+    "${fullUrl}",
+    headers={"Authorization": f"Bearer {token}"}
+)
+print(res.status_code, res.json())`;
+      } else {
+        code = `curl -s "${fullUrl}" \\
+  -H "Authorization: Bearer ${tok}"`;
+      }
+
+      document.getElementById("codeSnippet").textContent = code;
+    }
+
+    async function copySnippet() {
+      const code = document.getElementById("codeSnippet").textContent;
+      await navigator.clipboard.writeText(code);
+      setStatus("proxyStatus", "Integration code copied to clipboard.", "ok");
+    }
+
+    loadApps();
   </script>
 </body>
 </html>

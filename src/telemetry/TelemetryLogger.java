@@ -27,6 +27,10 @@ public class TelemetryLogger {
     }
 
     public synchronized void record(String path, String status, String reason) {
+        record(path, status, reason, -1);
+    }
+
+    public synchronized void record(String path, String status, String reason, long latencyMs) {
         boolean allowed = "ALLOWED".equalsIgnoreCase(status);
         if (allowed) {
             allowedCount.incrementAndGet();
@@ -37,8 +41,8 @@ public class TelemetryLogger {
         String time = LocalTime.now().format(TIME_FMT);
         String normalizedStatus = allowed ? "ALLOWED" : "BLOCKED";
         String jsonLine = String.format(
-                "{\"time\":\"%s\",\"path\":\"%s\",\"status\":\"%s\",\"reason\":\"%s\"}",
-                escape(time), escape(path), normalizedStatus, escape(reason)
+                "{\"time\":\"%s\",\"path\":\"%s\",\"status\":\"%s\",\"reason\":\"%s\",\"latencyMs\":%d}",
+                escape(time), escape(path), normalizedStatus, escape(reason), latencyMs
         );
 
         recentEvents.addFirst(jsonLine);
