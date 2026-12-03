@@ -13,7 +13,8 @@ import vault.TokenVault;
 
 public class Main {
     public static void main(String[] args) throws IOException {
-        int port = 8080;
+        String portEnv = System.getenv("PORT");
+        int port = (portEnv != null && !portEnv.isBlank()) ? Integer.parseInt(portEnv) : 8080;
         TokenVault vault = new TokenVault();
         GatewayGuard guard = new GatewayGuard(vault);
         TelemetryLogger telemetry = new TelemetryLogger();
