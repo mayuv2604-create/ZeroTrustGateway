@@ -15,6 +15,7 @@ public class Main {
     public static void main(String[] args) throws IOException {
         String portEnv = System.getenv("PORT");
         int port = (portEnv != null && !portEnv.isBlank()) ? Integer.parseInt(portEnv) : 8080;
+
         TokenVault vault = new TokenVault();
         GatewayGuard guard = new GatewayGuard(vault);
         TelemetryLogger telemetry = new TelemetryLogger();
@@ -40,7 +41,6 @@ public class Main {
             sendJson(exchange, 200, "{\"status\": \"UP\", \"service\": \"Zero-Trust API Gateway\"}");
         });
 
-        // Supports /token/issue?role=USER or /token/issue?role=ADMIN
         server.createContext("/token/issue", exchange -> {
             String roleParam = extractQueryParam(exchange.getRequestURI().getRawQuery(), "role");
             String role = "ADMIN".equalsIgnoreCase(roleParam) ? "ADMIN" : "USER";
@@ -74,10 +74,10 @@ public class Main {
 
         server.setExecutor(null);
         server.start();
-        System.out.println("====================================================");
-        System.out.println(" Zero-Trust Gateway (Stage 2: Rate Limit + RBAC) on " + port);
+        System.out.println("=================================================================");
+        System.out.println(" Zero-Trust Gateway (Stage 3: HMAC-SHA256 + Audit Log) on " + port);
         System.out.println(" Open Dashboard: http://localhost:" + port + "/");
-        System.out.println("====================================================");
+        System.out.println("=================================================================");
     }
 
     private static void handleProtectedRoute(

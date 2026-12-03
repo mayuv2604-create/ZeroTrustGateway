@@ -1,61 +1,105 @@
 package telemetry;
 
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
 import java.time.LocalTime;
 import java.time.format.DateTimeFormatter;
-import java.util.ArrayList;
-import java.util.Collections;
+import java.util.ArrayDeque;
+import java.util.Deque;
 import java.util.List;
-import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicLong;
 
 public class TelemetryLogger {
 
-    private final AtomicInteger allowedCount = new AtomicInteger(0);
-    private final AtomicInteger blockedCount = new AtomicInteger(0);
-    private final List<String> recentEvents = Collections.synchronizedList(new ArrayList<>());
+    private static final int MAX_EVENTS = 30;
+    private static final Path LOG_FILE = Path.of("audit.log");
     private static final DateTimeFormatter TIME_FMT = DateTimeFormatter.ofPattern("HH:mm:ss");
 
-    public void record(String path, String status, String reason) {
-        if ("ALLOWED".equals(status)) {
+    private final AtomicLong allowedCount = new AtomicLong(0);
+    private final AtomicLong blockedCount = new AtomicLong(0);
+    private final Deque<String> recentEvents = new ArrayDeque<>();
+
+    public TelemetryLogger() {
+        loadFromDisk();
+    }
+
+    public synchronized void record(String path, String status, String reason) {
+        boolean allowed = "ALLOWED".equalsIgnoreCase(status);
+        if (allowed) {
             allowedCount.incrementAndGet();
         } else {
             blockedCount.incrementAndGet();
         }
 
         String time = LocalTime.now().format(TIME_FMT);
-        String entry = String.format(
-            "{\"time\": \"%s\", \"path\": \"%s\", \"status\": \"%s\", \"reason\": \"%s\"}",
-            time, escape(path), escape(status), escape(reason)
+        String normalizedStatus = allowed ? "ALLOWED" : "BLOCKED";
+        String jsonLine = String.format(
+                "{\"time\":\"%s\",\"path\":\"%s\",\"status\":\"%s\",\"reason\":\"%s\"}",
+                escape(time), escape(path), normalizedStatus, escape(reason)
         );
 
-        synchronized (recentEvents) {
-            recentEvents.add(0, entry);
-            if (recentEvents.size() > 30) {
-                recentEvents.remove(recentEvents.size() - 1);
-            }
+        recentEvents.addFirst(jsonLine);
+        if (recentEvents.size() > MAX_EVENTS) {
+            recentEvents.removeLast();
+        }
+
+        appendToDisk(jsonLine);
+    }
+
+    public synchronized String toJson() {
+        StringBuilder sb = new StringBuilder();
+        sb.append("{");
+        sb.append("\"allowed\":").append(allowedCount.get()).append(",");
+        sb.append("\"blocked\":").append(blockedCount.get()).append(",");
+        sb.append("\"total\":").append(allowedCount.get() + blockedCount.get()).append(",");
+        sb.append("\"events\":[").append(String.join(",", recentEvents)).append("]");
+        sb.append("}");
+        return sb.toString();
+    }
+
+    private void appendToDisk(String jsonLine) {
+        try {
+            Files.writeString(
+                    LOG_FILE,
+                    jsonLine + System.lineSeparator(),
+                    StandardCharsets.UTF_8,
+                    StandardOpenOption.CREATE,
+                    StandardOpenOption.APPEND
+            );
+        } catch (IOException e) {
+            System.err.println("Warning: Failed to write audit log: " + e.getMessage());
         }
     }
 
-    public String toJson() {
-        StringBuilder eventsJson = new StringBuilder("[");
-        synchronized (recentEvents) {
-            for (int i = 0; i < recentEvents.size(); i++) {
-                if (i > 0) eventsJson.append(", ");
-                eventsJson.append(recentEvents.get(i));
-            }
-        }
-        eventsJson.append("]");
+    private void loadFromDisk() {
+        if (!Files.exists(LOG_FILE)) return;
+        try {
+            List<String> lines = Files.readAllLines(LOG_FILE, StandardCharsets.UTF_8);
+            for (String line : lines) {
+                String trimmed = line.trim();
+                if (trimmed.isEmpty()) continue;
 
-        return String.format(
-            "{\"allowed\": %d, \"blocked\": %d, \"total\": %d, \"events\": %s}",
-            allowedCount.get(),
-            blockedCount.get(),
-            allowedCount.get() + blockedCount.get(),
-            eventsJson.toString()
-        );
+                if (trimmed.contains("\"status\":\"ALLOWED\"")) {
+                    allowedCount.incrementAndGet();
+                } else if (trimmed.contains("\"status\":\"BLOCKED\"")) {
+                    blockedCount.incrementAndGet();
+                }
+
+                recentEvents.addFirst(trimmed);
+                if (recentEvents.size() > MAX_EVENTS) {
+                    recentEvents.removeLast();
+                }
+            }
+        } catch (IOException e) {
+            System.err.println("Warning: Failed to load audit log: " + e.getMessage());
+        }
     }
 
-    private String escape(String value) {
-        if (value == null) return "";
-        return value.replace("\\", "\\\\").replace("\"", "\\\"");
+    private String escape(String s) {
+        if (s == null) return "";
+        return s.replace("\\", "\\\\").replace("\"", "\\\"");
     }
 }
