@@ -91,9 +91,39 @@ public class Main {
                 return;
             }
 
-            String adminToken = vault.issueToken(300, "ADMIN");
+            String bindingHash = guard.getClientBindingHash(exchange);
+            String adminToken = vault.issueBoundToken(300, "ADMIN", bindingHash, System.currentTimeMillis());
+            long absoluteMaxSeconds = TokenVault.ADMIN_ABSOLUTE_MAX_MS / 1000L;
             telemetry.record("/admin/login", "ALLOWED", "ADMIN_LOGIN_SUCCESS");
-            sendJson(exchange, 200, "{\"token\": \"" + adminToken + "\", \"role\": \"ADMIN\", \"expiresInSeconds\": 300}");
+            sendJson(exchange, 200, "{\"token\": \"" + adminToken + "\", \"role\": \"ADMIN\", \"expiresInSeconds\": 300, \"absoluteRemainingSeconds\": " + absoluteMaxSeconds + "}");
+        });
+
+        // Silent Admin Token Rotation: Requires POST + valid bound ADMIN token
+        server.createContext("/admin/refresh", exchange -> {
+            if (handleCorsPreflight(exchange)) return;
+
+            if (!"POST".equalsIgnoreCase(exchange.getRequestMethod())) {
+                sendJson(exchange, 405, "{\"status\": \"BLOCKED\", \"reason\": \"METHOD_NOT_ALLOWED\"}");
+                return;
+            }
+
+            String clientIp = getClientIp(exchange);
+            if (blockIfBanned(exchange, "/admin/refresh", clientIp, threatDetector, telemetry)) return;
+
+            String currentToken = guard.extractToken(exchange);
+            String bindingHash = guard.getClientBindingHash(exchange);
+            TokenVault.RotationResult rot = vault.rotateAdminToken(currentToken, 300, bindingHash);
+
+            if (!rot.success) {
+                telemetry.record("/admin/refresh", "BLOCKED", rot.errorReason);
+                handleStrike(threatDetector, telemetry, "/admin/refresh", clientIp, rot.errorReason);
+                int code = "TOKEN_BINDING_MISMATCH".equals(rot.errorReason) ? 403 : 401;
+                sendJson(exchange, code, "{\"status\": \"BLOCKED\", \"reason\": \"" + rot.errorReason + "\"}");
+                return;
+            }
+
+            telemetry.record("/admin/refresh", "ALLOWED", "ADMIN_TOKEN_ROTATED");
+            sendJson(exchange, 200, "{\"token\": \"" + rot.token + "\", \"role\": \"ADMIN\", \"expiresInSeconds\": " + rot.expiresInSeconds + ", \"absoluteRemainingSeconds\": " + rot.absoluteRemainingSeconds + "}");
         });
 
         // Public list of active apps (Company APIs + User-Registered Apps)
@@ -396,7 +426,7 @@ public class Main {
         server.setExecutor(null);
         server.start();
         System.out.println("=====================================================================");
-        System.out.println(" Zero-Trust Gateway (Stage 4 Phase 4: Threat Defence + Exports) on " + port);
+        System.out.println(" Zero-Trust Gateway (Stage 5: Token Binding + Rotation) on " + port);
         System.out.println(" User Portal:   http://localhost:" + port + "/");
         System.out.println(" Admin Console: http://localhost:" + port + "/admin");
         System.out.println("=====================================================================");
@@ -427,6 +457,7 @@ public class Main {
         if (reason == null) return false;
         return reason.equals("INVALID_ADMIN_KEY")
                 || reason.equals("RATE_LIMIT_EXCEEDED")
+                || reason.equals("TOKEN_BINDING_MISMATCH")
                 || reason.startsWith("SSRF_")
                 || reason.startsWith("INVALID_")
                 || reason.contains("TAMPER")

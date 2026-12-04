@@ -203,7 +203,7 @@
     <!-- LOCK SCREEN -->
     <section class="card lock-card" id="lockScreen">
       <h2>Admin Authentication Required</h2>
-      <p class="sub">Enter your <code>ADMIN_KEY</code> to mint a 5-minute signed ADMIN token. Failed attempts are rate-limited, logged, and auto-banned after repeated strikes.</p>
+      <p class="sub">Enter your <code>ADMIN_KEY</code> to start a device-bound ADMIN session (silent 5m token rotation, 15m idle lock, 4h shift cap).</p>
       <input id="adminKeyInput" type="password" placeholder="Enter ADMIN_KEY" onkeydown="if(event.key==='Enter') adminLogin()" />
       <button class="btn btn-primary" style="width: 100%;" onclick="adminLogin()">Unlock Admin Console</button>
       <div class="status-line" id="loginStatus"></div>
@@ -229,8 +229,8 @@
           <div class="val val-warn" id="mBanned">0</div>
         </div>
         <div class="metric">
-          <div class="label">Admin Session</div>
-          <div class="val" style="font-size: 1.35rem; color: var(--accent);" id="adminTimer">300s</div>
+          <div class="label">Session Remaining</div>
+          <div class="val" style="font-size: 1.35rem; color: var(--accent);" id="adminTimer">15m 00s</div>
         </div>
       </div>
 
@@ -238,7 +238,7 @@
         <!-- Admin Session & Vault Test -->
         <section class="card">
           <h2>Active ADMIN Token</h2>
-          <p class="sub">Used automatically to authenticate <code>/telemetry</code>, <code>/admin/apps</code>, <code>/admin/bans</code>, and <code>/token/revoke</code>.</p>
+          <p class="sub">Bound to your IP + User-Agent and silently rotated in the background while active.</p>
           <div class="token-preview" id="adminTokenDisplay">—</div>
           <div class="btn-row">
             <button class="btn btn-ok" onclick="testAdminVault()">Test /api/admin Vault</button>
@@ -350,10 +350,30 @@
   </div>
 
   <script>
+    const IDLE_LIMIT_MS = 15 * 60 * 1000; // 15 minutes idle timeout
+
     let adminToken = "";
     let adminExpiresAt = 0;
+    let adminAbsoluteExpiresAt = 0;
+    let lastActivityAt = Date.now();
+    let isRotating = false;
     let pollInterval = null;
     let timerInterval = null;
+
+    function recordActivity() {
+      if (adminToken) lastActivityAt = Date.now();
+    }
+    ["click", "keydown", "mousemove", "scroll"].forEach(evt =>
+      window.addEventListener(evt, recordActivity, { passive: true })
+    );
+
+    function formatDuration(sec) {
+      const h = Math.floor(sec / 3600);
+      const m = Math.floor((sec % 3600) / 60);
+      const s = sec % 60;
+      if (h > 0) return `${h}h ${m}m`;
+      return `${m}m ${String(s).padStart(2, "0")}s`;
+    }
 
     function toggleContrast() {
       document.body.classList.toggle("high-contrast");
@@ -391,8 +411,12 @@
           return;
         }
 
+        const now = Date.now();
         adminToken = data.token;
-        adminExpiresAt = Date.now() + (data.expiresInSeconds * 1000);
+        adminExpiresAt = now + (data.expiresInSeconds * 1000);
+        adminAbsoluteExpiresAt = now + ((data.absoluteRemainingSeconds || 14400) * 1000);
+        lastActivityAt = now;
+
         document.getElementById("adminKeyInput").value = "";
         document.getElementById("adminTokenDisplay").textContent = adminToken;
         document.getElementById("lockScreen").classList.add("hidden");
@@ -406,8 +430,33 @@
       }
     }
 
+    async function rotateAdminToken() {
+      if (!adminToken || isRotating) return;
+      isRotating = true;
+      try {
+        const res = await fetch("/admin/refresh", {
+          method: "POST",
+          headers: { "Authorization": "Bearer " + adminToken }
+        });
+        if (!res.ok) {
+          logout("Session could not be renewed (expired or device mismatch). Re-enter ADMIN_KEY.");
+          return;
+        }
+        const data = await res.json();
+        const now = Date.now();
+        adminToken = data.token;
+        adminExpiresAt = now + (data.expiresInSeconds * 1000);
+        adminAbsoluteExpiresAt = now + (data.absoluteRemainingSeconds * 1000);
+        document.getElementById("adminTokenDisplay").textContent = adminToken;
+      } catch (_) {
+      } finally {
+        isRotating = false;
+      }
+    }
+
     function logout(reasonMsg) {
       adminToken = "";
+      isRotating = false;
       if (pollInterval) clearInterval(pollInterval);
       if (timerInterval) clearInterval(timerInterval);
       document.getElementById("dashboard").classList.add("hidden");
@@ -425,12 +474,27 @@
       if (pollInterval) clearInterval(pollInterval);
 
       const tick = () => {
-        const left = Math.max(0, Math.ceil((adminExpiresAt - Date.now()) / 1000));
-        document.getElementById("adminTimer").textContent = left + "s";
-        if (left === 0) {
-          logout("Admin session expired after 300s. Please re-authenticate.");
+        const now = Date.now();
+        const idleLeft = Math.max(0, Math.ceil((lastActivityAt + IDLE_LIMIT_MS - now) / 1000));
+        const absLeft = Math.max(0, Math.ceil((adminAbsoluteExpiresAt - now) / 1000));
+        const tokenLeft = Math.max(0, Math.ceil((adminExpiresAt - now) / 1000));
+
+        if (idleLeft === 0) {
+          logout("Console locked after 15 minutes of inactivity. Re-enter ADMIN_KEY.");
+          return;
+        }
+        if (absLeft === 0) {
+          logout("4-hour admin shift limit reached. Please re-authenticate.");
+          return;
+        }
+
+        document.getElementById("adminTimer").textContent = formatDuration(Math.min(idleLeft, absLeft));
+
+        if (tokenLeft <= 60 && !isRotating) {
+          rotateAdminToken();
         }
       };
+
       tick();
       timerInterval = setInterval(tick, 1000);
       pollInterval = setInterval(() => {
@@ -450,7 +514,7 @@
           headers: { "Authorization": "Bearer " + adminToken }
         });
         if (res.status === 401 || res.status === 403) {
-          logout("Session revoked or expired. Re-enter ADMIN_KEY to unlock.");
+          logout("Session revoked, expired, or device mismatch. Re-enter ADMIN_KEY.");
           return;
         }
         const data = await res.json();
@@ -638,7 +702,7 @@
         headers: { "Authorization": "Bearer " + adminToken }
       });
       const data = await res.json();
-    if (res.ok) {
+      if (res.ok) {
         if (tok === adminToken) {
           logout("Your admin token was revoked. Re-enter ADMIN_KEY to unlock.");
           return;

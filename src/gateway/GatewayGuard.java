@@ -28,11 +28,23 @@ public class GatewayGuard {
         return null;
     }
 
+    public String getClientBindingHash(HttpExchange exchange) {
+        String forwarded = exchange.getRequestHeaders().getFirst("X-Forwarded-For");
+        String ip = (forwarded != null && !forwarded.isBlank())
+                ? forwarded.split(",")[0].trim()
+                : exchange.getRemoteAddress().getAddress().getHostAddress();
+        String userAgent = exchange.getRequestHeaders().getFirst("User-Agent");
+        return vault.computeBindingHash(ip, userAgent);
+    }
+
     public Decision checkRequest(HttpExchange exchange, String requiredRole) {
         String token = extractToken(exchange);
-        if (!vault.isValid(token)) {
-            String reason = vault.getFailureReason(token);
-            return new Decision(false, 401, "BLOCKED", reason);
+        String bindingHash = getClientBindingHash(exchange);
+
+        String reason = vault.getFailureReason(token, bindingHash);
+        if (!"VALID".equals(reason)) {
+            int statusCode = "TOKEN_BINDING_MISMATCH".equals(reason) ? 403 : 401;
+            return new Decision(false, statusCode, "BLOCKED", reason);
         }
 
         String actualRole = vault.getRole(token);
