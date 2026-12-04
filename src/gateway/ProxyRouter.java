@@ -1,6 +1,8 @@
 package gateway;
 
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.io.InputStream;
 import java.net.InetAddress;
 import java.net.URI;
 import java.net.UnknownHostException;
@@ -10,6 +12,9 @@ import java.net.http.HttpResponse;
 import java.time.Duration;
 
 public class ProxyRouter {
+
+    private static final int MAX_REDIRECTS = 3;
+    private static final int MAX_RESPONSE_BYTES = 2 * 1024 * 1024; // 2 MB upstream cap
 
     private final HttpClient httpClient;
 
@@ -55,13 +60,19 @@ public class ProxyRouter {
             return "INVALID_URL_SCHEME";
         }
 
+        if (uri.getRawUserInfo() != null) {
+            return "SSRF_BLOCKED_USERINFO";
+        }
+
         String host = uri.getHost();
         if (host == null || host.isBlank()) {
             return "MISSING_HOST";
         }
 
         String lowerHost = host.toLowerCase();
-        if (lowerHost.equals("localhost") || lowerHost.endsWith(".local") || lowerHost.endsWith(".internal")) {
+        if (lowerHost.equals("localhost")
+                || lowerHost.endsWith(".local")
+                || lowerHost.endsWith(".internal")) {
             return "SSRF_BLOCKED_LOCAL_HOST";
         }
 
@@ -91,8 +102,9 @@ public class ProxyRouter {
         if (bytes.length == 4) {
             int b0 = bytes[0] & 0xFF;
             int b1 = bytes[1] & 0xFF;
+            if (b0 == 127 || b0 == 0) return true;
+            if (b0 == 169 && b1 == 254) return true; // Cloud metadata link-local
             if (b0 == 100 && (b1 >= 64 && b1 <= 127)) return true; // Carrier-grade NAT
-            if (b0 == 0) return true;
         } else if (bytes.length == 16) {
             if ((bytes[0] & 0xFE) == 0xFC) return true; // IPv6 Unique Local fc00::/7
         }
@@ -100,39 +112,82 @@ public class ProxyRouter {
     }
 
     public ProxyResult forward(String method, String targetUrl, byte[] requestBody, String contentType) {
-        String ssrfError = validateTargetUrl(targetUrl);
-        if (ssrfError != null) {
-            return new ProxyResult(false, 403, "application/json", new byte[0], 0, ssrfError);
-        }
-
         long startNs = System.nanoTime();
-        try {
-            HttpRequest.Builder reqBuilder = HttpRequest.newBuilder()
-                    .uri(URI.create(targetUrl))
-                    .timeout(Duration.ofSeconds(12))
-                    .header("User-Agent", "ZeroTrust-API-Gateway/4.0")
-                    .header("Accept", "application/json, text/plain, */*");
+        String currentUrl = targetUrl;
+        String currentMethod = method;
+        byte[] currentBody = requestBody;
 
-            if ("POST".equalsIgnoreCase(method)) {
-                String ct = (contentType != null && !contentType.isBlank()) ? contentType : "application/json";
-                reqBuilder.header("Content-Type", ct);
-                byte[] safeBody = (requestBody != null) ? requestBody : new byte[0];
-                reqBuilder.POST(HttpRequest.BodyPublishers.ofByteArray(safeBody));
-            } else {
-                reqBuilder.GET();
+        try {
+            for (int hop = 0; hop <= MAX_REDIRECTS; hop++) {
+                String ssrfError = validateTargetUrl(currentUrl);
+                if (ssrfError != null) {
+                    long latencyMs = (System.nanoTime() - startNs) / 1_000_000L;
+                    String reason = (hop == 0) ? ssrfError : "SSRF_REDIRECT_BLOCKED_" + ssrfError;
+                    return new ProxyResult(false, 403, "application/json", new byte[0], latencyMs, reason);
+                }
+
+                URI currentUri = URI.create(currentUrl.trim());
+                HttpRequest.Builder reqBuilder = HttpRequest.newBuilder()
+                        .uri(currentUri)
+                        .timeout(Duration.ofSeconds(12))
+                        .header("User-Agent", "ZeroTrust-API-Gateway/5.0")
+                        .header("Accept", "application/json, text/plain, */*");
+
+                if ("POST".equalsIgnoreCase(currentMethod)) {
+                    String ct = (contentType != null && !contentType.isBlank()) ? contentType : "application/json";
+                    reqBuilder.header("Content-Type", ct);
+                    byte[] safeBody = (currentBody != null) ? currentBody : new byte[0];
+                    reqBuilder.POST(HttpRequest.BodyPublishers.ofByteArray(safeBody));
+                } else {
+                    reqBuilder.GET();
+                }
+
+                HttpResponse<InputStream> response = httpClient.send(
+                        reqBuilder.build(),
+                        HttpResponse.BodyHandlers.ofInputStream()
+                );
+
+                int status = response.statusCode();
+                if (isRedirectStatus(status)) {
+                    String location = response.headers().firstValue("Location").orElse(null);
+                    if (location != null && !location.isBlank()) {
+                        response.body().close();
+                        if (hop == MAX_REDIRECTS) {
+                            long latencyMs = (System.nanoTime() - startNs) / 1_000_000L;
+                            return new ProxyResult(false, 502, "application/json", new byte[0], latencyMs, "TOO_MANY_REDIRECTS");
+                        }
+                        URI nextUri = currentUri.resolve(location.trim());
+                        currentUrl = nextUri.toString();
+                        if (status == 303 || ((status == 301 || status == 302) && "POST".equalsIgnoreCase(currentMethod))) {
+                            currentMethod = "GET";
+                            currentBody = new byte[0];
+                        }
+                        continue;
+                    }
+                }
+
+                byte[] bodyBytes;
+                try (InputStream in = response.body()) {
+                    bodyBytes = readStreamLimited(in, MAX_RESPONSE_BYTES);
+                }
+
+                long latencyMs = (System.nanoTime() - startNs) / 1_000_000L;
+                if (bodyBytes == null) {
+                    return new ProxyResult(false, 502, "application/json", new byte[0], latencyMs, "UPSTREAM_RESPONSE_TOO_LARGE");
+                }
+
+                String respContentType = response.headers()
+                        .firstValue("Content-Type")
+                        .orElse("application/json; charset=UTF-8");
+
+                return new ProxyResult(true, status, respContentType, bodyBytes, latencyMs, null);
             }
 
-            HttpResponse<byte[]> response = httpClient.send(
-                    reqBuilder.build(),
-                    HttpResponse.BodyHandlers.ofByteArray()
-            );
-
             long latencyMs = (System.nanoTime() - startNs) / 1_000_000L;
-            String respContentType = response.headers()
-                    .firstValue("Content-Type")
-                    .orElse("application/json; charset=UTF-8");
-
-            return new ProxyResult(true, response.statusCode(), respContentType, response.body(), latencyMs, null);
+            return new ProxyResult(false, 502, "application/json", new byte[0], latencyMs, "TOO_MANY_REDIRECTS");
+        } catch (IllegalArgumentException e) {
+            long latencyMs = (System.nanoTime() - startNs) / 1_000_000L;
+            return new ProxyResult(false, 403, "application/json", new byte[0], latencyMs, "SSRF_INVALID_REDIRECT_URI");
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             long latencyMs = (System.nanoTime() - startNs) / 1_000_000L;
@@ -141,5 +196,24 @@ public class ProxyRouter {
             long latencyMs = (System.nanoTime() - startNs) / 1_000_000L;
             return new ProxyResult(false, 502, "application/json", new byte[0], latencyMs, "UPSTREAM_UNREACHABLE");
         }
+    }
+
+    private static boolean isRedirectStatus(int status) {
+        return status == 301 || status == 302 || status == 303 || status == 307 || status == 308;
+    }
+
+    private static byte[] readStreamLimited(InputStream in, int maxBytes) throws IOException {
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        byte[] buffer = new byte[8192];
+        int total = 0;
+        int read;
+        while ((read = in.read(buffer)) != -1) {
+            total += read;
+            if (total > maxBytes) {
+                return null;
+            }
+            out.write(buffer, 0, read);
+        }
+        return out.toByteArray();
     }
 }

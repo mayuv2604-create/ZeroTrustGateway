@@ -6,7 +6,9 @@ import gateway.GatewayGuard;
 import gateway.ProxyRouter;
 import gateway.RateLimiter;
 import gateway.ThreatDetector;
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.io.InputStream;
 import java.io.OutputStream;
 import java.net.InetSocketAddress;
 import java.net.URLDecoder;
@@ -19,6 +21,7 @@ import vault.TokenVault;
 
 public class Main {
 
+    private static final int MAX_REQUEST_BODY_BYTES = 1024 * 1024; // 1 MB cap
     private static final byte[] ADMIN_KEY_BYTES = loadAdminKey();
 
     public static void main(String[] args) throws IOException {
@@ -160,7 +163,15 @@ public class Main {
                 return;
             }
 
-            String body = new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
+            byte[] rawBody = readBodyLimited(exchange, MAX_REQUEST_BODY_BYTES);
+            if (rawBody == null) {
+                telemetry.record("/apps/register", "BLOCKED", "PAYLOAD_TOO_LARGE");
+                handleStrike(threatDetector, telemetry, "/apps/register", clientIp, "PAYLOAD_TOO_LARGE");
+                sendJson(exchange, 413, "{\"status\": \"BLOCKED\", \"reason\": \"PAYLOAD_TOO_LARGE\"}");
+                return;
+            }
+
+            String body = new String(rawBody, StandardCharsets.UTF_8);
             String query = exchange.getRequestURI().getRawQuery();
             String name = extractJsonField(body, "name");
             if (name == null) name = extractQueryParam(query, "name");
@@ -251,7 +262,14 @@ public class Main {
 
             String ip = extractQueryParam(exchange.getRequestURI().getRawQuery(), "ip");
             if ((ip == null || ip.isBlank()) && "POST".equalsIgnoreCase(exchange.getRequestMethod())) {
-                String body = new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
+                byte[] rawBody = readBodyLimited(exchange, MAX_REQUEST_BODY_BYTES);
+                if (rawBody == null) {
+                    telemetry.record("/admin/unban", "BLOCKED", "PAYLOAD_TOO_LARGE");
+                    handleStrike(threatDetector, telemetry, "/admin/unban", clientIp, "PAYLOAD_TOO_LARGE");
+                    sendJson(exchange, 413, "{\"status\": \"BLOCKED\", \"reason\": \"PAYLOAD_TOO_LARGE\"}");
+                    return;
+                }
+                String body = new String(rawBody, StandardCharsets.UTF_8);
                 ip = extractJsonField(body, "ip");
             }
 
@@ -318,9 +336,16 @@ public class Main {
             }
 
             String targetUrl = buildUpstreamUrl(app.targetUrl, subPath, exchange.getRequestURI().getRawQuery());
-            byte[] reqBody = "POST".equalsIgnoreCase(exchange.getRequestMethod())
-                    ? exchange.getRequestBody().readAllBytes()
-                    : new byte[0];
+            byte[] reqBody = new byte[0];
+            if ("POST".equalsIgnoreCase(exchange.getRequestMethod())) {
+                reqBody = readBodyLimited(exchange, MAX_REQUEST_BODY_BYTES);
+                if (reqBody == null) {
+                    telemetry.record(reqPath, "BLOCKED", "PAYLOAD_TOO_LARGE");
+                    handleStrike(threatDetector, telemetry, reqPath, clientIp, "PAYLOAD_TOO_LARGE");
+                    sendJson(exchange, 413, "{\"status\": \"BLOCKED\", \"reason\": \"PAYLOAD_TOO_LARGE\"}");
+                    return;
+                }
+            }
             String reqContentType = exchange.getRequestHeaders().getFirst("Content-Type");
 
             ProxyRouter.ProxyResult proxyResult = proxyRouter.forward(
@@ -337,6 +362,7 @@ public class Main {
 
             telemetry.record(reqPath, "ALLOWED", "PROXIED_HTTP_" + proxyResult.statusCode, proxyResult.latencyMs);
             addCorsHeaders(exchange);
+            addSecurityHeaders(exchange);
             exchange.getResponseHeaders().set("Content-Type", proxyResult.contentType);
             exchange.getResponseHeaders().set("X-Proxied-By", "ZeroTrust-API-Gateway");
             exchange.getResponseHeaders().set("X-Gateway-Latency-Ms", String.valueOf(proxyResult.latencyMs));
@@ -426,10 +452,36 @@ public class Main {
         server.setExecutor(null);
         server.start();
         System.out.println("=====================================================================");
-        System.out.println(" Zero-Trust Gateway (Stage 5: Token Binding + Rotation) on " + port);
+        System.out.println(" Zero-Trust Gateway (Stage 5: Hardened Proxy + Token Binding) on " + port);
         System.out.println(" User Portal:   http://localhost:" + port + "/");
         System.out.println(" Admin Console: http://localhost:" + port + "/admin");
         System.out.println("=====================================================================");
+    }
+
+    private static byte[] readBodyLimited(HttpExchange exchange, int maxBytes) throws IOException {
+        String contentLengthHeader = exchange.getRequestHeaders().getFirst("Content-Length");
+        if (contentLengthHeader != null && !contentLengthHeader.isBlank()) {
+            try {
+                if (Long.parseLong(contentLengthHeader.trim()) > maxBytes) {
+                    return null;
+                }
+            } catch (NumberFormatException ignored) {}
+        }
+
+        try (InputStream in = exchange.getRequestBody()) {
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            byte[] buffer = new byte[8192];
+            int total = 0;
+            int read;
+            while ((read = in.read(buffer)) != -1) {
+                total += read;
+                if (total > maxBytes) {
+                    return null;
+                }
+                out.write(buffer, 0, read);
+            }
+            return out.toByteArray();
+        }
     }
 
     private static boolean blockIfBanned(
@@ -458,6 +510,7 @@ public class Main {
         return reason.equals("INVALID_ADMIN_KEY")
                 || reason.equals("RATE_LIMIT_EXCEEDED")
                 || reason.equals("TOKEN_BINDING_MISMATCH")
+                || reason.equals("PAYLOAD_TOO_LARGE")
                 || reason.startsWith("SSRF_")
                 || reason.startsWith("INVALID_")
                 || reason.contains("TAMPER")
@@ -536,8 +589,15 @@ public class Main {
         exchange.getResponseHeaders().set("Access-Control-Allow-Headers", "Authorization, Content-Type, X-Admin-Key");
     }
 
+    private static void addSecurityHeaders(HttpExchange exchange) {
+        exchange.getResponseHeaders().set("X-Content-Type-Options", "nosniff");
+        exchange.getResponseHeaders().set("X-Frame-Options", "DENY");
+        exchange.getResponseHeaders().set("Referrer-Policy", "no-referrer");
+    }
+
     private static boolean handleCorsPreflight(HttpExchange exchange) throws IOException {
         addCorsHeaders(exchange);
+        addSecurityHeaders(exchange);
         if ("OPTIONS".equalsIgnoreCase(exchange.getRequestMethod())) {
             exchange.sendResponseHeaders(204, -1);
             exchange.close();
@@ -547,6 +607,7 @@ public class Main {
     }
 
     private static void serveHtml(HttpExchange exchange, Path htmlPath, String notFoundMessage) throws IOException {
+        addSecurityHeaders(exchange);
         if (Files.exists(htmlPath)) {
             byte[] bytes = Files.readAllBytes(htmlPath);
             exchange.getResponseHeaders().set("Content-Type", "text/html; charset=UTF-8");
@@ -600,6 +661,7 @@ public class Main {
     private static void sendDownload(
             HttpExchange exchange, String contentType, String filename, String content) throws IOException {
         addCorsHeaders(exchange);
+        addSecurityHeaders(exchange);
         byte[] bytes = content.getBytes(StandardCharsets.UTF_8);
         exchange.getResponseHeaders().set("Content-Type", contentType);
         exchange.getResponseHeaders().set("Content-Disposition", "attachment; filename=\"" + filename + "\"");
@@ -611,6 +673,7 @@ public class Main {
 
     private static void sendJson(HttpExchange exchange, int statusCode, String jsonBody) throws IOException {
         addCorsHeaders(exchange);
+        addSecurityHeaders(exchange);
         byte[] bytes = jsonBody.getBytes(StandardCharsets.UTF_8);
         exchange.getResponseHeaders().set("Content-Type", "application/json");
         exchange.sendResponseHeaders(statusCode, bytes.length);
