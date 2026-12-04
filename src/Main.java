@@ -5,6 +5,7 @@ import gateway.AppRegistry;
 import gateway.GatewayGuard;
 import gateway.ProxyRouter;
 import gateway.RateLimiter;
+import gateway.ThreatDetector;
 import java.io.IOException;
 import java.io.OutputStream;
 import java.net.InetSocketAddress;
@@ -24,11 +25,12 @@ public class Main {
         String portEnv = System.getenv("PORT");
         int port = (portEnv != null && !portEnv.isBlank()) ? Integer.parseInt(portEnv) : 8080;
 
-       DatabaseManager db = new DatabaseManager();
+        DatabaseManager db = new DatabaseManager();
         TokenVault vault = new TokenVault();
         GatewayGuard guard = new GatewayGuard(vault);
         TelemetryLogger telemetry = new TelemetryLogger(db);
         RateLimiter rateLimiter = new RateLimiter(5, 10);
+        ThreatDetector threatDetector = new ThreatDetector(db, 5);
         AppRegistry appRegistry = new AppRegistry(db);
         ProxyRouter proxyRouter = new ProxyRouter();
 
@@ -40,13 +42,13 @@ public class Main {
             serveHtml(exchange, Path.of("web", "index.html"), "web/index.html not found");
         });
 
-        // Private Admin Console (UI built in Phase 3)
+        // Private Admin Console
         server.createContext("/admin", exchange -> {
             if (handleCorsPreflight(exchange)) return;
             serveHtml(exchange, Path.of("web", "admin.html"), "Admin UI (web/admin.html) not created yet");
         });
 
-       server.createContext("/health", exchange -> {
+        server.createContext("/health", exchange -> {
             if (handleCorsPreflight(exchange)) return;
             String storage = db.isEnabled() ? "postgresql-neon" : "local-files";
             sendJson(exchange, 200, "{\"status\": \"UP\", \"service\": \"Zero-Trust API Gateway\", \"storage\": \"" + storage + "\"}");
@@ -55,6 +57,9 @@ public class Main {
         // Public Token Minting: Strictly USER role only
         server.createContext("/token/issue", exchange -> {
             if (handleCorsPreflight(exchange)) return;
+            String clientIp = getClientIp(exchange);
+            if (blockIfBanned(exchange, "/token/issue", clientIp, threatDetector, telemetry)) return;
+
             String token = vault.issueToken(60, "USER");
             sendJson(exchange, 200, "{\"token\": \"" + token + "\", \"role\": \"USER\", \"expiresInSeconds\": 60}");
         });
@@ -69,8 +74,11 @@ public class Main {
             }
 
             String clientIp = getClientIp(exchange);
+            if (blockIfBanned(exchange, "/admin/login", clientIp, threatDetector, telemetry)) return;
+
             if (!rateLimiter.isAllowed(clientIp)) {
                 telemetry.record("/admin/login", "BLOCKED", "RATE_LIMIT_EXCEEDED");
+                handleStrike(threatDetector, telemetry, "/admin/login", clientIp, "RATE_LIMIT_EXCEEDED");
                 sendJson(exchange, 429, "{\"status\": \"BLOCKED\", \"reason\": \"RATE_LIMIT_EXCEEDED\"}");
                 return;
             }
@@ -78,6 +86,7 @@ public class Main {
             String providedKey = exchange.getRequestHeaders().getFirst("X-Admin-Key");
             if (!isValidAdminKey(providedKey)) {
                 telemetry.record("/admin/login", "BLOCKED", "INVALID_ADMIN_KEY");
+                handleStrike(threatDetector, telemetry, "/admin/login", clientIp, "INVALID_ADMIN_KEY");
                 sendJson(exchange, 401, "{\"status\": \"BLOCKED\", \"reason\": \"INVALID_ADMIN_KEY\"}");
                 return;
             }
@@ -103,8 +112,11 @@ public class Main {
             }
 
             String clientIp = getClientIp(exchange);
+            if (blockIfBanned(exchange, "/apps/register", clientIp, threatDetector, telemetry)) return;
+
             if (!rateLimiter.isAllowed(clientIp)) {
                 telemetry.record("/apps/register", "BLOCKED", "RATE_LIMIT_EXCEEDED");
+                handleStrike(threatDetector, telemetry, "/apps/register", clientIp, "RATE_LIMIT_EXCEEDED");
                 sendJson(exchange, 429, "{\"status\": \"BLOCKED\", \"reason\": \"RATE_LIMIT_EXCEEDED\"}");
                 return;
             }
@@ -112,6 +124,7 @@ public class Main {
             GatewayGuard.Decision decision = guard.checkRequest(exchange, "USER");
             if (!decision.allowed) {
                 telemetry.record("/apps/register", decision.status, decision.reason);
+                handleStrike(threatDetector, telemetry, "/apps/register", clientIp, decision.reason);
                 sendJson(exchange, decision.statusCode,
                         "{\"status\": \"" + decision.status + "\", \"reason\": \"" + decision.reason + "\"}");
                 return;
@@ -127,6 +140,7 @@ public class Main {
             AppRegistry.RegisterResult result = appRegistry.registerApp(name, targetUrl);
             if (!result.success) {
                 telemetry.record("/apps/register", "BLOCKED", result.error);
+                handleStrike(threatDetector, telemetry, "/apps/register", clientIp, result.error);
                 int code = result.error.startsWith("SSRF_") ? 403 : 400;
                 sendJson(exchange, code, "{\"status\": \"BLOCKED\", \"reason\": \"" + result.error + "\"}");
                 return;
@@ -140,9 +154,11 @@ public class Main {
         server.createContext("/admin/apps", exchange -> {
             if (handleCorsPreflight(exchange)) return;
 
+            String clientIp = getClientIp(exchange);
             GatewayGuard.Decision decision = guard.checkRequest(exchange, "ADMIN");
             if (!decision.allowed) {
                 telemetry.record("/admin/apps", decision.status, decision.reason);
+                handleStrike(threatDetector, telemetry, "/admin/apps", clientIp, decision.reason);
                 sendJson(exchange, decision.statusCode,
                         "{\"status\": \"" + decision.status + "\", \"reason\": \"" + decision.reason + "\"}");
                 return;
@@ -172,6 +188,58 @@ public class Main {
             }
         });
 
+        // Admin Ban List: View auto-banned IPs
+        server.createContext("/admin/bans", exchange -> {
+            if (handleCorsPreflight(exchange)) return;
+
+            String clientIp = getClientIp(exchange);
+            GatewayGuard.Decision decision = guard.checkRequest(exchange, "ADMIN");
+            if (!decision.allowed) {
+                telemetry.record("/admin/bans", decision.status, decision.reason);
+                handleStrike(threatDetector, telemetry, "/admin/bans", clientIp, decision.reason);
+                sendJson(exchange, decision.statusCode,
+                        "{\"status\": \"" + decision.status + "\", \"reason\": \"" + decision.reason + "\"}");
+                return;
+            }
+
+            sendJson(exchange, 200, threatDetector.toJson());
+        });
+
+        // Admin Unban: Remove an IP from banned_ips
+        server.createContext("/admin/unban", exchange -> {
+            if (handleCorsPreflight(exchange)) return;
+
+            String clientIp = getClientIp(exchange);
+            GatewayGuard.Decision decision = guard.checkRequest(exchange, "ADMIN");
+            if (!decision.allowed) {
+                telemetry.record("/admin/unban", decision.status, decision.reason);
+                handleStrike(threatDetector, telemetry, "/admin/unban", clientIp, decision.reason);
+                sendJson(exchange, decision.statusCode,
+                        "{\"status\": \"" + decision.status + "\", \"reason\": \"" + decision.reason + "\"}");
+                return;
+            }
+
+            String ip = extractQueryParam(exchange.getRequestURI().getRawQuery(), "ip");
+            if ((ip == null || ip.isBlank()) && "POST".equalsIgnoreCase(exchange.getRequestMethod())) {
+                String body = new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
+                ip = extractJsonField(body, "ip");
+            }
+
+            if (ip == null || ip.isBlank()) {
+                sendJson(exchange, 400, "{\"unbanned\": false, \"error\": \"MISSING_IP\"}");
+                return;
+            }
+
+            boolean unbanned = threatDetector.unban(ip);
+            String safeIp = ip.replace("\\", "\\\\").replace("\"", "\\\"");
+            if (unbanned) {
+                telemetry.record("/admin/unban", "ALLOWED", "IP_UNBANNED:" + ip);
+                sendJson(exchange, 200, "{\"unbanned\": true, \"ip\": \"" + safeIp + "\"}");
+            } else {
+                sendJson(exchange, 404, "{\"unbanned\": false, \"error\": \"IP_NOT_FOUND\"}");
+            }
+        });
+
         // Real Reverse Proxy: /proxy/<appId>[/sub/path]
         server.createContext("/proxy/", exchange -> {
             if (handleCorsPreflight(exchange)) return;
@@ -179,8 +247,11 @@ public class Main {
             String reqPath = exchange.getRequestURI().getPath();
             String clientIp = getClientIp(exchange);
 
+            if (blockIfBanned(exchange, reqPath, clientIp, threatDetector, telemetry)) return;
+
             if (!rateLimiter.isAllowed(clientIp)) {
                 telemetry.record(reqPath, "BLOCKED", "RATE_LIMIT_EXCEEDED");
+                handleStrike(threatDetector, telemetry, reqPath, clientIp, "RATE_LIMIT_EXCEEDED");
                 sendJson(exchange, 429, "{\"status\": \"BLOCKED\", \"reason\": \"RATE_LIMIT_EXCEEDED\"}");
                 return;
             }
@@ -188,6 +259,7 @@ public class Main {
             GatewayGuard.Decision decision = guard.checkRequest(exchange, "USER");
             if (!decision.allowed) {
                 telemetry.record(reqPath, decision.status, decision.reason);
+                handleStrike(threatDetector, telemetry, reqPath, clientIp, decision.reason);
                 sendJson(exchange, decision.statusCode,
                         "{\"status\": \"" + decision.status + "\", \"reason\": \"" + decision.reason + "\"}");
                 return;
@@ -227,6 +299,7 @@ public class Main {
 
             if (!proxyResult.success) {
                 telemetry.record(reqPath, "BLOCKED", proxyResult.errorReason, proxyResult.latencyMs);
+                handleStrike(threatDetector, telemetry, reqPath, clientIp, proxyResult.errorReason);
                 sendJson(exchange, proxyResult.statusCode,
                         "{\"status\": \"BLOCKED\", \"reason\": \"" + proxyResult.errorReason + "\", \"latencyMs\": " + proxyResult.latencyMs + "}");
                 return;
@@ -247,9 +320,11 @@ public class Main {
         server.createContext("/token/revoke", exchange -> {
             if (handleCorsPreflight(exchange)) return;
 
+            String clientIp = getClientIp(exchange);
             GatewayGuard.Decision decision = guard.checkRequest(exchange, "ADMIN");
             if (!decision.allowed) {
                 telemetry.record("/token/revoke", decision.status, decision.reason);
+                handleStrike(threatDetector, telemetry, "/token/revoke", clientIp, decision.reason);
                 sendJson(exchange, decision.statusCode,
                         "{\"status\": \"" + decision.status + "\", \"reason\": \"" + decision.reason + "\"}");
                 return;
@@ -265,13 +340,39 @@ public class Main {
             }
         });
 
+        // Protected Audit Log Export: ?format=csv or ?format=json (ADMIN token required)
+        server.createContext("/telemetry/export", exchange -> {
+            if (handleCorsPreflight(exchange)) return;
+
+            String clientIp = getClientIp(exchange);
+            GatewayGuard.Decision decision = guard.checkRequest(exchange, "ADMIN");
+            if (!decision.allowed) {
+                telemetry.record("/telemetry/export", decision.status, decision.reason);
+                handleStrike(threatDetector, telemetry, "/telemetry/export", clientIp, decision.reason);
+                sendJson(exchange, decision.statusCode,
+                        "{\"status\": \"" + decision.status + "\", \"reason\": \"" + decision.reason + "\"}");
+                return;
+            }
+
+            String format = extractQueryParam(exchange.getRequestURI().getRawQuery(), "format");
+            if ("csv".equalsIgnoreCase(format)) {
+                telemetry.record("/telemetry/export", "ALLOWED", "EXPORTED_CSV");
+                sendDownload(exchange, "text/csv; charset=UTF-8", "audit_logs.csv", telemetry.exportCsv());
+            } else {
+                telemetry.record("/telemetry/export", "ALLOWED", "EXPORTED_JSON");
+                sendDownload(exchange, "application/json; charset=UTF-8", "audit_logs.json", telemetry.exportJson());
+            }
+        });
+
         // Protected Telemetry Feed: ADMIN token required
         server.createContext("/telemetry", exchange -> {
             if (handleCorsPreflight(exchange)) return;
 
+            String clientIp = getClientIp(exchange);
             GatewayGuard.Decision decision = guard.checkRequest(exchange, "ADMIN");
             if (!decision.allowed) {
                 telemetry.record("/telemetry", decision.status, decision.reason);
+                handleStrike(threatDetector, telemetry, "/telemetry", clientIp, decision.reason);
                 sendJson(exchange, decision.statusCode,
                         "{\"status\": \"" + decision.status + "\", \"reason\": \"" + decision.reason + "\"}");
                 return;
@@ -282,23 +383,56 @@ public class Main {
 
         server.createContext("/api/data", exchange -> {
             if (handleCorsPreflight(exchange)) return;
-            handleProtectedRoute(exchange, "/api/data", "USER", rateLimiter, guard, telemetry,
+            handleProtectedRoute(exchange, "/api/data", "USER", rateLimiter, threatDetector, guard, telemetry,
                 "{\"status\": \"ALLOWED\", \"message\": \"Standard user data reached!\", \"protected\": true}");
         });
 
         server.createContext("/api/admin", exchange -> {
             if (handleCorsPreflight(exchange)) return;
-            handleProtectedRoute(exchange, "/api/admin", "ADMIN", rateLimiter, guard, telemetry,
+            handleProtectedRoute(exchange, "/api/admin", "ADMIN", rateLimiter, threatDetector, guard, telemetry,
                 "{\"status\": \"ALLOWED\", \"message\": \"Top-secret ADMIN vault reached!\", \"role\": \"ADMIN\"}");
         });
 
         server.setExecutor(null);
         server.start();
         System.out.println("=====================================================================");
-        System.out.println(" Zero-Trust Gateway (Stage 4 Phase 2: Reverse Proxy + Registry) on " + port);
+        System.out.println(" Zero-Trust Gateway (Stage 4 Phase 4: Threat Defence + Exports) on " + port);
         System.out.println(" User Portal:   http://localhost:" + port + "/");
         System.out.println(" Admin Console: http://localhost:" + port + "/admin");
         System.out.println("=====================================================================");
+    }
+
+    private static boolean blockIfBanned(
+            HttpExchange exchange, String path, String clientIp,
+            ThreatDetector threatDetector, TelemetryLogger telemetry) throws IOException {
+        if (threatDetector.isBanned(clientIp)) {
+            telemetry.record(path, "BLOCKED", "IP_BANNED:" + clientIp);
+            sendJson(exchange, 403, "{\"status\": \"BLOCKED\", \"reason\": \"IP_BANNED\"}");
+            return true;
+        }
+        return false;
+    }
+
+    private static void handleStrike(
+            ThreatDetector threatDetector, TelemetryLogger telemetry,
+            String path, String clientIp, String reason) {
+        if (!isStrikeReason(reason)) return;
+        boolean newlyBanned = threatDetector.recordStrike(clientIp, reason);
+        if (newlyBanned) {
+            telemetry.record(path, "BLOCKED", "IP_AUTO_BANNED:" + clientIp + " (" + reason + ")");
+        }
+    }
+
+    private static boolean isStrikeReason(String reason) {
+        if (reason == null) return false;
+        return reason.equals("INVALID_ADMIN_KEY")
+                || reason.equals("RATE_LIMIT_EXCEEDED")
+                || reason.startsWith("SSRF_")
+                || reason.startsWith("INVALID_")
+                || reason.contains("TAMPER")
+                || reason.contains("REVOKED")
+                || reason.contains("FORBIDDEN")
+                || reason.contains("INSUFFICIENT");
     }
 
     private static String buildUpstreamUrl(String baseUrl, String subPath, String rawQuery) {
@@ -330,12 +464,16 @@ public class Main {
 
     private static void handleProtectedRoute(
             HttpExchange exchange, String path, String requiredRole,
-            RateLimiter rateLimiter, GatewayGuard guard, TelemetryLogger telemetry,
+            RateLimiter rateLimiter, ThreatDetector threatDetector,
+            GatewayGuard guard, TelemetryLogger telemetry,
             String successJson) throws IOException {
 
         String clientIp = getClientIp(exchange);
+        if (blockIfBanned(exchange, path, clientIp, threatDetector, telemetry)) return;
+
         if (!rateLimiter.isAllowed(clientIp)) {
             telemetry.record(path, "BLOCKED", "RATE_LIMIT_EXCEEDED");
+            handleStrike(threatDetector, telemetry, path, clientIp, "RATE_LIMIT_EXCEEDED");
             sendJson(exchange, 429, "{\"status\": \"BLOCKED\", \"reason\": \"RATE_LIMIT_EXCEEDED\"}");
             return;
         }
@@ -344,6 +482,7 @@ public class Main {
         telemetry.record(path, decision.status, decision.reason);
 
         if (!decision.allowed) {
+            handleStrike(threatDetector, telemetry, path, clientIp, decision.reason);
             String blockedJson = "{\"status\": \"" + decision.status + "\", \"reason\": \"" + decision.reason + "\"}";
             sendJson(exchange, decision.statusCode, blockedJson);
             return;
@@ -425,6 +564,18 @@ public class Main {
             }
         }
         return null;
+    }
+
+    private static void sendDownload(
+            HttpExchange exchange, String contentType, String filename, String content) throws IOException {
+        addCorsHeaders(exchange);
+        byte[] bytes = content.getBytes(StandardCharsets.UTF_8);
+        exchange.getResponseHeaders().set("Content-Type", contentType);
+        exchange.getResponseHeaders().set("Content-Disposition", "attachment; filename=\"" + filename + "\"");
+        exchange.sendResponseHeaders(200, bytes.length);
+        try (OutputStream os = exchange.getResponseBody()) {
+            os.write(bytes);
+        }
     }
 
     private static void sendJson(HttpExchange exchange, int statusCode, String jsonBody) throws IOException {

@@ -14,6 +14,7 @@ import java.time.LocalTime;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayDeque;
 import java.util.Deque;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicLong;
 
@@ -179,6 +180,64 @@ public class TelemetryLogger {
         } catch (IOException e) {
             System.err.println("Warning: Failed to load audit log: " + e.getMessage());
         }
+    }
+    public synchronized String exportJson() {
+        if (!useDatabase()) {
+            return "[" + String.join(",", recentEvents) + "]";
+        }
+
+        List<String> rows = new ArrayList<>();
+        String sql = "SELECT event_time, path, status, reason, latency_ms FROM audit_logs ORDER BY id DESC LIMIT 1000";
+        try (Connection conn = db.getConnection();
+             PreparedStatement ps = conn.prepareStatement(sql);
+             ResultSet rs = ps.executeQuery()) {
+            while (rs.next()) {
+                rows.add(formatEventJson(
+                        rs.getString("event_time"),
+                        rs.getString("path"),
+                        rs.getString("status"),
+                        rs.getString("reason"),
+                        rs.getLong("latency_ms")
+                ));
+            }
+        } catch (SQLException e) {
+            System.err.println("Warning: Failed to export JSON audit logs: " + e.getMessage());
+        }
+        return "[" + String.join(",", rows) + "]";
+    }
+
+    public synchronized String exportCsv() {
+        StringBuilder sb = new StringBuilder();
+        sb.append("time,path,status,reason,latency_ms\n");
+
+        if (!useDatabase()) {
+            for (String line : recentEvents) {
+                sb.append(csvEscape(line)).append(",,,,\n");
+            }
+            return sb.toString();
+        }
+
+        String sql = "SELECT event_time, path, status, reason, latency_ms FROM audit_logs ORDER BY id DESC LIMIT 1000";
+        try (Connection conn = db.getConnection();
+             PreparedStatement ps = conn.prepareStatement(sql);
+             ResultSet rs = ps.executeQuery()) {
+            while (rs.next()) {
+                sb.append(csvEscape(rs.getString("event_time"))).append(",")
+                  .append(csvEscape(rs.getString("path"))).append(",")
+                  .append(csvEscape(rs.getString("status"))).append(",")
+                  .append(csvEscape(rs.getString("reason"))).append(",")
+                  .append(rs.getLong("latency_ms")).append("\n");
+            }
+        } catch (SQLException e) {
+            System.err.println("Warning: Failed to export CSV audit logs: " + e.getMessage());
+        }
+        return sb.toString();
+    }
+
+    private String csvEscape(String s) {
+        if (s == null) return "";
+        String escaped = s.replace("\"", "\"\"");
+        return "\"" + escaped + "\"";
     }
 
     private String escape(String s) {

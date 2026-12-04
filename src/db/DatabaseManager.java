@@ -120,10 +120,19 @@ public class DatabaseManager {
                     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
                 )
                 """;
+                String createBannedIps = """
+             CREATE TABLE IF NOT EXISTS banned_ips (
+                 ip VARCHAR(64) PRIMARY KEY,
+                 reason TEXT NOT NULL,
+                 strikes INT NOT NULL DEFAULT 0,
+                 banned_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+             )
+             """;
 
         try (Connection conn = getConnection(); Statement stmt = conn.createStatement()) {
             stmt.execute(createApps);
             stmt.execute(createAuditLogs);
+            stmt.execute(createBannedIps);
             System.out.println("Database: Connected to Neon PostgreSQL and verified schema.");
         } catch (SQLException e) {
             System.err.println("Database connection failed (falling back to local files): " + e.getMessage());
