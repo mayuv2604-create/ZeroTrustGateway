@@ -5,10 +5,34 @@ import vault.TokenVault;
 
 public class GatewayGuard {
 
+    private static final boolean TRUST_PROXY =
+            (System.getenv("RENDER") != null && !System.getenv("RENDER").isBlank())
+            || "true".equalsIgnoreCase(System.getenv("TRUST_PROXY"));
+
     private final TokenVault vault;
 
     public GatewayGuard(TokenVault vault) {
         this.vault = vault;
+    }
+
+    public static String resolveClientIp(HttpExchange exchange) {
+        if (TRUST_PROXY) {
+            String cfIp = exchange.getRequestHeaders().getFirst("CF-Connecting-IP");
+            if (cfIp != null && !cfIp.isBlank()) {
+                return cfIp.trim();
+            }
+            String forwarded = exchange.getRequestHeaders().getFirst("X-Forwarded-For");
+            if (forwarded != null && !forwarded.isBlank()) {
+                String[] parts = forwarded.split(",");
+                for (int i = parts.length - 1; i >= 0; i--) {
+                    String candidate = parts[i].trim();
+                    if (!candidate.isBlank()) {
+                        return candidate;
+                    }
+                }
+            }
+        }
+        return exchange.getRemoteAddress().getAddress().getHostAddress();
     }
 
     public String extractToken(HttpExchange exchange) {
@@ -16,23 +40,11 @@ public class GatewayGuard {
         if (authHeader != null && authHeader.startsWith("Bearer ")) {
             return authHeader.substring("Bearer ".length()).trim();
         }
-
-        String query = exchange.getRequestURI().getRawQuery();
-        if (query != null) {
-            for (String part : query.split("&")) {
-                if (part.startsWith("token=")) {
-                    return part.substring("token=".length()).trim();
-                }
-            }
-        }
         return null;
     }
 
     public String getClientBindingHash(HttpExchange exchange) {
-        String forwarded = exchange.getRequestHeaders().getFirst("X-Forwarded-For");
-        String ip = (forwarded != null && !forwarded.isBlank())
-                ? forwarded.split(",")[0].trim()
-                : exchange.getRemoteAddress().getAddress().getHostAddress();
+        String ip = resolveClientIp(exchange);
         String userAgent = exchange.getRequestHeaders().getFirst("User-Agent");
         return vault.computeBindingHash(ip, userAgent);
     }
