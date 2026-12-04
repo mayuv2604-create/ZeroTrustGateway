@@ -638,7 +638,11 @@
         headers: { "Authorization": "Bearer " + adminToken }
       });
       const data = await res.json();
-      if (res.ok) {
+    if (res.ok) {
+        if (tok === adminToken) {
+          logout("Your admin token was revoked. Re-enter ADMIN_KEY to unlock.");
+          return;
+        }
         setStatus("revokeStatus", "Token revoked and blacklisted.", "ok");
         document.getElementById("revokeInput").value = "";
         await fetchTelemetry();
