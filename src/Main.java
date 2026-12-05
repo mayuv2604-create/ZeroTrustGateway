@@ -44,7 +44,7 @@ public class Main {
 
         // User / Developer Portal
         server.createContext("/", exchange -> {
-            if (handleCorsPreflight(exchange, true)) return;
+            if (handleCorsPreflight(exchange, false)) return;
             serveHtml(exchange, Path.of("web", "index.html"), "web/index.html not found");
         });
 
@@ -824,6 +824,13 @@ public class Main {
         exchange.getResponseHeaders().set("X-Content-Type-Options", "nosniff");
         exchange.getResponseHeaders().set("X-Frame-Options", "DENY");
         exchange.getResponseHeaders().set("Referrer-Policy", "no-referrer");
+        exchange.getResponseHeaders().set("Strict-Transport-Security", "max-age=31536000; includeSubDomains");
+        exchange.getResponseHeaders().set("Permissions-Policy", "camera=(), microphone=(), geolocation=(), payment=(), usb=()");
+        exchange.getResponseHeaders().set("Cross-Origin-Opener-Policy", "same-origin");
+        exchange.getResponseHeaders().set(
+            "Content-Security-Policy",
+            "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'"
+        );
     }
 
     private static boolean handleCorsPreflight(HttpExchange exchange, boolean publicCors) throws IOException {
