@@ -7,3 +7,4 @@ bin/
 .project
 audit.log
 apps.db
+users.db
