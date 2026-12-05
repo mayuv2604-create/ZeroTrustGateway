@@ -50,6 +50,10 @@
       line-height: 1.5;
       padding: 24px 16px 48px;
     }
+    .sr-only {
+      position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+      overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0;
+    }
     .container { max-width: 1120px; margin: 0 auto; }
 
     header {
@@ -201,530 +205,163 @@
         <p>Control Plane: RBAC telemetry, Threat Defence IP bans, Registered App kill switches, and audit exports.</p>
       </div>
       <div class="header-actions">
-        <button class="btn btn-secondary" onclick="toggleContrast()">High-Contrast Mode</button>
+        <button type="button" class="btn btn-secondary" id="contrastBtn">High-Contrast Mode</button>
         <a class="btn btn-secondary" href="/">← User Portal</a>
-        <button class="btn btn-danger hidden" id="logoutBtn" onclick="logout()">Lock Console</button>
+        <button type="button" class="btn btn-danger hidden" id="logoutBtn">Lock Console</button>
       </div>
     </header>
 
-    <!-- LOCK SCREEN -->
-    <section class="card lock-card" id="lockScreen">
-      <h2>Admin Authentication Required</h2>
-      <p class="sub">Enter your <code>ADMIN_KEY</code> to start a device-bound ADMIN session (silent 5m token rotation, 15m idle lock, 4h shift cap).</p>
-      <input id="adminKeyInput" type="password" placeholder="Enter ADMIN_KEY" onkeydown="if(event.key==='Enter') adminLogin()" />
-      <button class="btn btn-primary" style="width: 100%;" onclick="adminLogin()">Unlock Admin Console</button>
-      <div class="status-line" id="loginStatus"></div>
-    </section>
-
-    <!-- ADMIN DASHBOARD (Hidden until authenticated) -->
-    <main id="dashboard" class="hidden">
-      <div class="metrics">
-        <div class="metric">
-          <div class="label">Total Requests</div>
-          <div class="val" id="mTotal">0</div>
-        </div>
-        <div class="metric">
-          <div class="label">Allowed</div>
-          <div class="val val-ok" id="mAllowed">0</div>
-        </div>
-        <div class="metric">
-          <div class="label">Blocked</div>
-          <div class="val val-bad" id="mBlocked">0</div>
-        </div>
-        <div class="metric">
-          <div class="label">Banned IPs</div>
-          <div class="val val-warn" id="mBanned">0</div>
-        </div>
-        <div class="metric">
-          <div class="label">Session Remaining</div>
-          <div class="val" style="font-size: 1.35rem; color: var(--accent);" id="adminTimer">15m 00s</div>
-        </div>
-      </div>
-
-      <div class="grid-2">
-        <!-- Admin Session & Vault Test -->
-        <section class="card">
-          <h2>Active ADMIN Token</h2>
-          <p class="sub">Bound to your IP + User-Agent and silently rotated in the background while active.</p>
-          <div class="token-preview" id="adminTokenDisplay">—</div>
-          <div class="btn-row">
-            <button class="btn btn-ok" onclick="testAdminVault()">Test /api/admin Vault</button>
-            <button class="btn btn-secondary" onclick="copyAdminToken()">Copy Admin Token</button>
-          </div>
-          <div class="status-line" id="vaultStatus"></div>
-        </section>
-
-        <!-- Token Kill Switch -->
-        <section class="card">
-          <h2>Token Kill Switch (Revocation)</h2>
-          <p class="sub">Paste any active USER or ADMIN token to immediately blacklist it across all routes.</p>
-          <input id="revokeInput" type="text" placeholder="Paste full signed token to revoke..." />
-          <div class="btn-row">
-            <button class="btn btn-danger" onclick="revokeToken()">Revoke Token Immediately</button>
-            <button class="btn btn-secondary" onclick="revokeOwnToken()">Revoke My Current Admin Token</button>
-          </div>
-          <div class="status-line" id="revokeStatus"></div>
-        </section>
-      </div>
-
-      <!-- Threat Defence: Persistent IP Ban Manager -->
-      <section class="card">
-        <div class="card-head">
-          <div>
-            <h2>Threat Defence — Auto-Banned IPs</h2>
-            <p class="sub">IPs are automatically banned after <strong id="banThreshold">5</strong> security strikes and persisted in Neon PostgreSQL (<code>banned_ips</code>).</p>
-          </div>
-          <button class="btn btn-secondary" onclick="fetchBans()">Refresh Bans</button>
-        </div>
-        <div class="table-wrap">
-          <table>
-            <thead>
-              <tr>
-                <th>IP Address</th>
-                <th>Trigger Reason</th>
-                <th>Strikes</th>
-                <th>Banned At</th>
-                <th>Action</th>
-              </tr>
-            </thead>
-            <tbody id="bansBody">
-              <tr><td colspan="5">Loading banned IPs...</td></tr>
-            </tbody>
-          </table>
-        </div>
-        <div class="status-line" id="banStatus"></div>
+    <main>
+      <!-- LOCK SCREEN -->
+      <section class="card lock-card" id="lockScreen">
+        <h2>Admin Authentication Required</h2>
+        <p class="sub">Enter your <code>ADMIN_KEY</code> to start a device-bound ADMIN session (silent 5m token rotation, 15m idle lock, 4h shift cap).</p>
+        <label for="adminKeyInput" class="sr-only">Admin Key</label>
+        <input id="adminKeyInput" type="password" placeholder="Enter ADMIN_KEY" />
+        <button type="button" class="btn btn-primary" style="width: 100%;" id="unlockBtn">Unlock Admin Console</button>
+        <div class="status-line" id="loginStatus"></div>
       </section>
 
-      <!-- Registered Apps Control Plane -->
-      <section class="card">
-        <div class="card-head">
-          <div>
-            <h2>Registered Apps & Proxy Kill Switches</h2>
-            <p class="sub">Disable any Company or User-registered proxy route instantly (<code>HTTP 503 APP_DISABLED_BY_ADMIN</code>).</p>
+      <!-- ADMIN DASHBOARD -->
+      <section id="dashboard" class="hidden">
+        <div class="metrics">
+          <div class="metric">
+            <div class="label">Total Requests</div>
+            <div class="val" id="mTotal">0</div>
           </div>
-          <button class="btn btn-secondary" onclick="refreshAll()">Refresh Now</button>
+          <div class="metric">
+            <div class="label">Allowed</div>
+            <div class="val val-ok" id="mAllowed">0</div>
+          </div>
+          <div class="metric">
+            <div class="label">Blocked</div>
+            <div class="val val-bad" id="mBlocked">0</div>
+          </div>
+          <div class="metric">
+            <div class="label">Banned IPs</div>
+            <div class="val val-warn" id="mBanned">0</div>
+          </div>
+          <div class="metric">
+            <div class="label">Session Remaining</div>
+            <div class="val" style="font-size: 1.35rem; color: var(--accent);" id="adminTimer">15m 00s</div>
+          </div>
         </div>
-        <div class="table-wrap">
-          <table>
-            <thead>
-              <tr>
-                <th>App Name</th>
-                <th>Type</th>
-                <th>Proxy Path</th>
-                <th>Target URL</th>
-                <th>Status</th>
-                <th>Actions</th>
-              </tr>
-            </thead>
-            <tbody id="adminAppsBody">
-              <tr><td colspan="6">Loading apps...</td></tr>
-            </tbody>
-          </table>
-        </div>
-      </section>
 
-      <!-- Live Audit Feed + Export Controls -->
-      <section class="card">
-        <div class="card-head">
-          <div>
-            <h2>Live Audit Feed (Latest 30 Persistent Events)</h2>
-            <p class="sub">Auto-refreshes every 3 seconds from <code>/telemetry</code> (backed by Neon PostgreSQL).</p>
-          </div>
-          <div class="btn-row">
-            <button class="btn btn-secondary" onclick="exportAudit('csv')">⬇ Export CSV</button>
-            <button class="btn btn-secondary" onclick="exportAudit('json')">⬇ Export JSON</button>
-          </div>
+        <div class="grid-2">
+          <section class="card">
+            <h2>Active ADMIN Token</h2>
+            <p class="sub">Bound to your IP + User-Agent and silently rotated in the background while active.</p>
+            <div class="token-preview" id="adminTokenDisplay">—</div>
+            <div class="btn-row">
+              <button type="button" class="btn btn-ok" id="testVaultBtn">Test /api/admin Vault</button>
+              <button type="button" class="btn btn-secondary" id="copyAdminTokenBtn">Copy Admin Token</button>
+            </div>
+            <div class="status-line" id="vaultStatus"></div>
+          </section>
+
+          <section class="card">
+            <h2>Token Kill Switch (Revocation)</h2>
+            <p class="sub">Paste any active USER or ADMIN token to immediately blacklist it across all routes.</p>
+            <label for="revokeInput" class="sr-only">Token to Revoke</label>
+            <input id="revokeInput" type="text" placeholder="Paste full signed token to revoke..." />
+            <div class="btn-row">
+              <button type="button" class="btn btn-danger" id="revokeBtn">Revoke Token Immediately</button>
+              <button type="button" class="btn btn-secondary" id="revokeOwnBtn">Revoke My Current Admin Token</button>
+            </div>
+            <div class="status-line" id="revokeStatus"></div>
+          </section>
         </div>
-        <div class="status-line" id="exportStatus" style="margin-top:0; margin-bottom:12px;"></div>
-        <div class="table-wrap">
-          <table>
-            <thead>
-              <tr>
-                <th>Time</th>
-                <th>Route</th>
-                <th>Decision</th>
-                <th>Latency</th>
-                <th>Reason</th>
-              </tr>
-            </thead>
-            <tbody id="auditBody">
-              <tr><td colspan="5">Waiting for telemetry...</td></tr>
-            </tbody>
-          </table>
-        </div>
+
+        <section class="card">
+          <div class="card-head">
+            <div>
+              <h2>Threat Defence — Auto-Banned IPs</h2>
+              <p class="sub">IPs are automatically banned after <strong id="banThreshold">5</strong> security strikes and persisted in Neon PostgreSQL (<code>banned_ips</code>).</p>
+            </div>
+            <button type="button" class="btn btn-secondary" id="refreshBansBtn">Refresh Bans</button>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <caption class="sr-only">Auto-Banned IP Addresses</caption>
+              <thead>
+                <tr>
+                  <th>IP Address</th>
+                  <th>Trigger Reason</th>
+                  <th>Strikes</th>
+                  <th>Banned At</th>
+                  <th>Action</th>
+                </tr>
+              </thead>
+              <tbody id="bansBody">
+                <tr><td colspan="5">Loading banned IPs...</td></tr>
+              </tbody>
+            </table>
+          </div>
+          <div class="status-line" id="banStatus"></div>
+        </section>
+
+        <section class="card">
+          <div class="card-head">
+            <div>
+              <h2>Registered Apps &amp; Proxy Kill Switches</h2>
+              <p class="sub">Disable any Company or User-registered proxy route instantly (<code>HTTP 503 APP_DISABLED_BY_ADMIN</code>).</p>
+            </div>
+            <button type="button" class="btn btn-secondary" id="refreshAllBtn">Refresh Now</button>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <caption class="sr-only">Registered Applications</caption>
+              <thead>
+                <tr>
+                  <th>App Name</th>
+                  <th>Type</th>
+                  <th>Proxy Path</th>
+                  <th>Target URL</th>
+                  <th>Status</th>
+                  <th>Actions</th>
+                </tr>
+              </thead>
+              <tbody id="adminAppsBody">
+                <tr><td colspan="6">Loading apps...</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <section class="card">
+          <div class="card-head">
+            <div>
+              <h2>Live Audit Feed (Latest 30 Persistent Events)</h2>
+              <p class="sub">Auto-refreshes every 3 seconds from <code>/telemetry</code> (backed by Neon PostgreSQL).</p>
+            </div>
+            <div class="btn-row">
+              <button type="button" class="btn btn-secondary" id="exportCsvBtn">⬇ Export CSV</button>
+              <button type="button" class="btn btn-secondary" id="exportJsonBtn">⬇ Export JSON</button>
+            </div>
+          </div>
+          <div class="status-line" id="exportStatus" style="margin-top:0; margin-bottom:12px;"></div>
+          <div class="table-wrap">
+            <table>
+              <caption class="sr-only">Live Audit Feed</caption>
+              <thead>
+                <tr>
+                  <th>Time</th>
+                  <th>Route</th>
+                  <th>Decision</th>
+                  <th>Latency</th>
+                  <th>Reason</th>
+                </tr>
+              </thead>
+              <tbody id="auditBody">
+                <tr><td colspan="5">Waiting for telemetry...</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
       </section>
     </main>
   </div>
 
-  <script>
-    const IDLE_LIMIT_MS = 15 * 60 * 1000; // 15 minutes idle timeout
-
-    let adminToken = "";
-    let adminExpiresAt = 0;
-    let adminAbsoluteExpiresAt = 0;
-    let lastActivityAt = Date.now();
-    let isRotating = false;
-    let pollInterval = null;
-    let timerInterval = null;
-
-    function recordActivity() {
-      if (adminToken) lastActivityAt = Date.now();
-    }
-    ["click", "keydown", "mousemove", "scroll"].forEach(evt =>
-      window.addEventListener(evt, recordActivity, { passive: true })
-    );
-
-    function formatDuration(sec) {
-      const h = Math.floor(sec / 3600);
-      const m = Math.floor((sec % 3600) / 60);
-      const s = sec % 60;
-      if (h > 0) return `${h}h ${m}m`;
-      return `${m}m ${String(s).padStart(2, "0")}s`;
-    }
-
-    function toggleContrast() {
-      document.body.classList.toggle("high-contrast");
-    }
-
-    function escapeHtml(str) {
-      return String(str ?? "")
-        .replace(/&/g, "&amp;")
-        .replace(/</g, "&lt;")
-        .replace(/>/g, "&gt;")
-        .replace(/"/g, "&quot;");
-    }
-
-    function setStatus(id, msg, type) {
-      const el = document.getElementById(id);
-      el.textContent = msg;
-      el.className = "status-line show " + (type || "");
-    }
-
-    async function adminLogin() {
-      const key = document.getElementById("adminKeyInput").value.trim();
-      if (!key) {
-        setStatus("loginStatus", "Please enter the ADMIN_KEY.", "bad");
-        return;
-      }
-
-      try {
-        const res = await fetch("/admin/login", {
-          method: "POST",
-          headers: { "X-Admin-Key": key }
-        });
-        const data = await res.json();
-        if (!res.ok) {
-          setStatus("loginStatus", `Access Denied (HTTP ${res.status}): ${data.reason || "INVALID_ADMIN_KEY"}`, "bad");
-          return;
-        }
-
-        const now = Date.now();
-        adminToken = data.token;
-        adminExpiresAt = now + (data.expiresInSeconds * 1000);
-        adminAbsoluteExpiresAt = now + ((data.absoluteRemainingSeconds || 14400) * 1000);
-        lastActivityAt = now;
-
-        document.getElementById("adminKeyInput").value = "";
-        document.getElementById("adminTokenDisplay").textContent = adminToken;
-        document.getElementById("lockScreen").classList.add("hidden");
-        document.getElementById("dashboard").classList.remove("hidden");
-        document.getElementById("logoutBtn").classList.remove("hidden");
-
-        startTimers();
-        await refreshAll();
-      } catch (e) {
-        setStatus("loginStatus", "Connection error: " + e.message, "bad");
-      }
-    }
-
-    async function rotateAdminToken() {
-      if (!adminToken || isRotating) return;
-      isRotating = true;
-      try {
-        const res = await fetch("/admin/refresh", {
-          method: "POST",
-          headers: { "Authorization": "Bearer " + adminToken }
-        });
-        if (!res.ok) {
-          logout("Session could not be renewed (expired or device mismatch). Re-enter ADMIN_KEY.");
-          return;
-        }
-        const data = await res.json();
-        const now = Date.now();
-        adminToken = data.token;
-        adminExpiresAt = now + (data.expiresInSeconds * 1000);
-        adminAbsoluteExpiresAt = now + (data.absoluteRemainingSeconds * 1000);
-        document.getElementById("adminTokenDisplay").textContent = adminToken;
-      } catch (_) {
-      } finally {
-        isRotating = false;
-      }
-    }
-
-    function logout(reasonMsg) {
-      adminToken = "";
-      isRotating = false;
-      if (pollInterval) clearInterval(pollInterval);
-      if (timerInterval) clearInterval(timerInterval);
-      document.getElementById("dashboard").classList.add("hidden");
-      document.getElementById("logoutBtn").classList.add("hidden");
-      document.getElementById("lockScreen").classList.remove("hidden");
-      if (reasonMsg) {
-        setStatus("loginStatus", reasonMsg, "bad");
-      } else {
-        document.getElementById("loginStatus").className = "status-line";
-      }
-    }
-
-    function startTimers() {
-      if (timerInterval) clearInterval(timerInterval);
-      if (pollInterval) clearInterval(pollInterval);
-
-      const tick = () => {
-        const now = Date.now();
-        const idleLeft = Math.max(0, Math.ceil((lastActivityAt + IDLE_LIMIT_MS - now) / 1000));
-        const absLeft = Math.max(0, Math.ceil((adminAbsoluteExpiresAt - now) / 1000));
-        const tokenLeft = Math.max(0, Math.ceil((adminExpiresAt - now) / 1000));
-
-        if (idleLeft === 0) {
-          logout("Console locked after 15 minutes of inactivity. Re-enter ADMIN_KEY.");
-          return;
-        }
-        if (absLeft === 0) {
-          logout("4-hour admin shift limit reached. Please re-authenticate.");
-          return;
-        }
-
-        document.getElementById("adminTimer").textContent = formatDuration(Math.min(idleLeft, absLeft));
-
-        if (tokenLeft <= 60 && !isRotating) {
-          rotateAdminToken();
-        }
-      };
-
-      tick();
-      timerInterval = setInterval(tick, 1000);
-      pollInterval = setInterval(() => {
-        fetchTelemetry();
-        fetchBans();
-      }, 3000);
-    }
-
-    async function refreshAll() {
-      await Promise.all([fetchTelemetry(), fetchAdminApps(), fetchBans()]);
-    }
-
-    async function fetchTelemetry() {
-      if (!adminToken) return;
-      try {
-        const res = await fetch("/telemetry", {
-          headers: { "Authorization": "Bearer " + adminToken }
-        });
-        if (res.status === 401 || res.status === 403) {
-          logout("Session revoked, expired, or device mismatch. Re-enter ADMIN_KEY.");
-          return;
-        }
-        const data = await res.json();
-        document.getElementById("mTotal").textContent = data.total ?? 0;
-        document.getElementById("mAllowed").textContent = data.allowed ?? 0;
-        document.getElementById("mBlocked").textContent = data.blocked ?? 0;
-
-        const tbody = document.getElementById("auditBody");
-        const events = data.events || [];
-        if (!events.length) {
-          tbody.innerHTML = '<tr><td colspan="5">No audit events recorded yet.</td></tr>';
-          return;
-        }
-        tbody.innerHTML = events.map(ev => {
-          const isOk = ev.status === "ALLOWED";
-          const badge = isOk
-            ? '<span class="badge badge-ok">✓ ALLOWED</span>'
-            : '<span class="badge badge-bad">✕ BLOCKED</span>';
-          const lat = (typeof ev.latencyMs === "number" && ev.latencyMs >= 0) ? `${ev.latencyMs} ms` : "—";
-          return `
-            <tr>
-              <td>${escapeHtml(ev.time)}</td>
-              <td><code>${escapeHtml(ev.path)}</code></td>
-              <td>${badge}</td>
-              <td>${escapeHtml(lat)}</td>
-              <td>${escapeHtml(ev.reason)}</td>
-            </tr>
-          `;
-        }).join("");
-      } catch (_) {}
-    }
-
-    async function fetchBans() {
-      if (!adminToken) return;
-      try {
-        const res = await fetch("/admin/bans", {
-          headers: { "Authorization": "Bearer " + adminToken }
-        });
-        if (!res.ok) return;
-        const data = await res.json();
-        const bans = data.bans || [];
-        document.getElementById("banThreshold").textContent = data.threshold ?? 5;
-        document.getElementById("mBanned").textContent = bans.length;
-
-        const tbody = document.getElementById("bansBody");
-        if (!bans.length) {
-          tbody.innerHTML = '<tr><td colspan="5" style="color:var(--muted);">No banned IPs — all clear.</td></tr>';
-          return;
-        }
-        tbody.innerHTML = bans.map(b => `
-          <tr>
-            <td><code>${escapeHtml(b.ip)}</code></td>
-            <td><span class="badge badge-bad">⚠ ${escapeHtml(b.reason)}</span></td>
-            <td><span class="badge badge-warn">${escapeHtml(b.strikes)} strikes</span></td>
-            <td style="color:var(--muted);">${escapeHtml(b.bannedAt)}</td>
-            <td>
-              <button class="btn btn-ok" style="padding:4px 10px; font-size:0.78rem;" data-ip="${escapeHtml(b.ip)}" onclick="unbanIp(this.dataset.ip)">Unban IP</button>
-            </td>
-          </tr>
-        `).join("");
-      } catch (_) {}
-    }
-
-    async function unbanIp(ip) {
-      if (!adminToken || !ip) return;
-      try {
-        const res = await fetch(`/admin/unban?ip=${encodeURIComponent(ip)}`, {
-          method: "POST",
-          headers: { "Authorization": "Bearer " + adminToken }
-        });
-        const data = await res.json();
-        if (res.ok && data.unbanned) {
-          setStatus("banStatus", `Unbanned ${ip} successfully.`, "ok");
-          await refreshAll();
-        } else {
-          setStatus("banStatus", `Failed to unban ${ip}: ${data.error || data.reason}`, "bad");
-        }
-      } catch (e) {
-        setStatus("banStatus", "Unban error: " + e.message, "bad");
-      }
-    }
-
-    async function exportAudit(format) {
-      if (!adminToken) return;
-      try {
-        const res = await fetch(`/telemetry/export?format=${encodeURIComponent(format)}`, {
-          headers: { "Authorization": "Bearer " + adminToken }
-        });
-        if (res.status === 401 || res.status === 403) {
-          logout("Session revoked or expired. Re-enter ADMIN_KEY to unlock.");
-          return;
-        }
-        if (!res.ok) {
-          setStatus("exportStatus", `Export failed (HTTP ${res.status}).`, "bad");
-          return;
-        }
-        const blob = await res.blob();
-        const url = URL.createObjectURL(blob);
-        const a = document.createElement("a");
-        a.href = url;
-        a.download = format === "csv" ? "audit_logs.csv" : "audit_logs.json";
-        document.body.appendChild(a);
-        a.click();
-        a.remove();
-        URL.revokeObjectURL(url);
-        setStatus("exportStatus", `Downloaded audit_logs.${format} successfully.`, "ok");
-        await fetchTelemetry();
-      } catch (e) {
-        setStatus("exportStatus", "Export error: " + e.message, "bad");
-      }
-    }
-
-    async function fetchAdminApps() {
-      if (!adminToken) return;
-      try {
-        const res = await fetch("/admin/apps", {
-          headers: { "Authorization": "Bearer " + adminToken }
-        });
-        if (!res.ok) return;
-        const data = await res.json();
-        const apps = data.apps || [];
-        const tbody = document.getElementById("adminAppsBody");
-        tbody.innerHTML = apps.map(app => {
-          const statusBadge = app.enabled
-            ? '<span class="badge badge-ok">ENABLED</span>'
-            : '<span class="badge badge-bad">DISABLED</span>';
-          const toggleLabel = app.enabled ? "Disable" : "Enable";
-          const delBtn = app.type === "USER"
-            ? `<button class="btn btn-danger" style="padding:4px 9px; font-size:0.78rem;" onclick="deleteApp('${escapeHtml(app.id)}')">Delete</button>`
-            : `<span class="badge badge-muted">Built-in</span>`;
-          return `
-            <tr>
-              <td><strong>${escapeHtml(app.name)}</strong></td>
-              <td>${escapeHtml(app.type)}</td>
-              <td><code>${escapeHtml(app.proxyPath)}</code></td>
-              <td style="max-width:240px; word-break:break-all; color:var(--muted);">${escapeHtml(app.targetUrl)}</td>
-              <td>${statusBadge}</td>
-              <td>
-                <div class="btn-row">
-                  <button class="btn btn-secondary" style="padding:4px 9px; font-size:0.78rem;" onclick="toggleApp('${escapeHtml(app.id)}')">${toggleLabel}</button>
-                  ${delBtn}
-                </div>
-              </td>
-            </tr>
-          `;
-        }).join("");
-      } catch (_) {}
-    }
-
-    async function toggleApp(id) {
-      await fetch(`/admin/apps/toggle?id=${encodeURIComponent(id)}`, {
-        headers: { "Authorization": "Bearer " + adminToken }
-      });
-      await refreshAll();
-    }
-
-    async function deleteApp(id) {
-      await fetch(`/admin/apps/delete?id=${encodeURIComponent(id)}`, {
-        headers: { "Authorization": "Bearer " + adminToken }
-      });
-      await refreshAll();
-    }
-
-    async function testAdminVault() {
-      const res = await fetch("/api/admin", {
-        headers: { "Authorization": "Bearer " + adminToken }
-      });
-      const data = await res.json();
-      setStatus("vaultStatus", `HTTP ${res.status}: ${data.message || data.reason}`, res.ok ? "ok" : "bad");
-      await fetchTelemetry();
-    }
-
-    async function copyAdminToken() {
-      await navigator.clipboard.writeText(adminToken);
-      setStatus("vaultStatus", "Admin token copied to clipboard.", "ok");
-    }
-
-    async function revokeToken(target) {
-      const tok = target || document.getElementById("revokeInput").value.trim();
-      if (!tok) {
-        setStatus("revokeStatus", "Paste a token first.", "bad");
-        return;
-      }
-      const res = await fetch(`/token/revoke?token=${encodeURIComponent(tok)}`, {
-        headers: { "Authorization": "Bearer " + adminToken }
-      });
-      const data = await res.json();
-      if (res.ok) {
-        if (tok === adminToken) {
-          logout("Your admin token was revoked. RKe-enter ADMIN_KEY to unlock.");
-          return;
-        }
-        setStatus("revokeStatus", "Token revoked and blacklisted.", "ok");
-        document.getElementById("revokeInput").value = "";
-        await fetchTelemetry();
-      } else {
-        setStatus("revokeStatus", `Error: ${data.error || data.reason}`, "bad");
-      }
-    }
-
-    async function revokeOwnToken() {
-      await revokeToken(adminToken);
-    }
-  </script>
+  <script src="/admin.js" defer></script>
 </body>
 </html>

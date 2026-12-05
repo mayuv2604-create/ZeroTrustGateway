@@ -60,6 +60,8 @@ public class Main {
         server.createContext("/manifest.json", exchange -> serveStaticFile(exchange, Path.of("web", "manifest.json"), "application/manifest+json; charset=utf-8"));
         server.createContext("/robots.txt", exchange -> serveStaticFile(exchange, Path.of("web", "robots.txt"), "text/plain; charset=utf-8"));
         server.createContext("/sitemap.xml", exchange -> serveStaticFile(exchange, Path.of("web", "sitemap.xml"), "application/xml; charset=utf-8"));
+        server.createContext("/app.js", exchange -> serveStaticFile(exchange, Path.of("web", "app.js"), "application/javascript; charset=utf-8"));
+        server.createContext("/admin.js", exchange -> serveStaticFile(exchange, Path.of("web", "admin.js"), "application/javascript; charset=utf-8"));
 
         server.createContext("/health", exchange -> {
             if (handleCorsPreflight(exchange, true)) return;
@@ -829,7 +831,7 @@ public class Main {
         exchange.getResponseHeaders().set("Cross-Origin-Opener-Policy", "same-origin");
         exchange.getResponseHeaders().set(
             "Content-Security-Policy",
-            "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'"
+            "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; manifest-src 'self'; font-src 'self'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'"
         );
     }
 
