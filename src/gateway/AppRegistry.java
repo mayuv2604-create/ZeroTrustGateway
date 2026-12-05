@@ -177,6 +177,22 @@ public class AppRegistry {
         return "{\"apps\":[" + String.join(",", items) + "]}";
     }
 
+    public synchronized String toJsonForOwner(boolean includeDisabled, String ownerUsername) {
+        List<String> items = new ArrayList<>();
+        String cleanOwner = (ownerUsername == null) ? null : ownerUsername.trim();
+        for (AppEntry app : apps.values()) {
+            if (!includeDisabled && !app.enabled) continue;
+            boolean isCompany = "COMPANY".equalsIgnoreCase(app.type);
+            boolean isOwnedByUser = cleanOwner != null
+                    && !cleanOwner.isBlank()
+                    && app.ownerUsername != null
+                    && cleanOwner.equalsIgnoreCase(app.ownerUsername);
+            if (!isCompany && !isOwnedByUser) continue;
+            items.add(entryToJson(app));
+        }
+        return "{\"apps\":[" + String.join(",", items) + "]}";
+    }
+
     public String entryToJson(AppEntry app) {
         String owner = app.ownerUsername == null ? "" : app.ownerUsername;
         return String.format(

@@ -4,6 +4,15 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Zero-Trust API Gateway — Developer Workspace</title>
+  <meta name="description" content="Zero-Trust API Gateway and Token Vault built in Java. Shield upstream APIs with HMAC-SHA256 tokens, PBKDF2 auth, rate limiting, and SSRF protection." />
+  <meta name="theme-color" content="#09090b" />
+  <link rel="icon" type="image/svg+xml" href="/icon.svg" />
+  <link rel="manifest" href="/manifest.json" />
+  <link rel="canonical" href="https://zerotrustgateway.onrender.com/" />
+  <meta property="og:title" content="Zero-Trust API Gateway — Developer Workspace" />
+  <meta property="og:description" content="Protect upstream APIs with HMAC-SHA256 tokens, per-IP rate limiting, threat auto-bans, and SSRF filtering." />
+  <meta property="og:type" content="website" />
+  <meta property="og:url" content="https://zerotrustgateway.onrender.com/" />
   <style>
     :root {
       --bg: #09090b;
@@ -782,6 +791,7 @@
           </div>
         </div>
 
+        <img src="/icon.svg" alt="ZT Logo" width="28" height="28" style="border-radius: 7px; flex-shrink: 0;" />
         <span class="brand-title">Zero-Trust Gateway</span>
         <span id="healthPill" class="health-pill"><span class="dot"></span> Checking...</span>
       </div>
@@ -1626,9 +1636,16 @@
 
     async function loadApps() {
       try {
-        const res = await fetch("/apps");
+        const headers = state.token ? { "Authorization": "Bearer " + state.token } : {};
+        const res = await fetch("/apps", { headers });
         const data = await res.json();
-        state.apps = data.apps || [];
+        const allApps = data.apps || [];
+
+        state.apps = allApps.filter(app =>
+          app.type === "COMPANY" ||
+          (state.role === "USER" && app.owner && app.owner.toLowerCase() === state.username.toLowerCase())
+        );
+
         if (!state.selectedAppId || !state.apps.some(a => a.id === state.selectedAppId)) {
           state.selectedAppId = state.apps[0]?.id || "";
         }

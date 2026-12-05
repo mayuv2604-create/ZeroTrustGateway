@@ -1,0 +1,10 @@
+User-agent: *
+Allow: /
+Disallow: /admin
+Disallow: /api/
+Disallow: /auth/
+Disallow: /proxy/
+Disallow: /token/
+Disallow: /apps/
+
+Sitemap: https://zerotrustgateway.onrender.com/sitemap.xml

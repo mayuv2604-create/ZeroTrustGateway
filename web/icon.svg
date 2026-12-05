@@ -1,0 +1,73 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-label="Zero-Trust API Gateway Logo">
+  <defs>
+    <radialGradient id="bgGrad" cx="50%" cy="35%" r="72%">
+      <stop offset="0%" stop-color="#112238" />
+      <stop offset="60%" stop-color="#090e1a" />
+      <stop offset="100%" stop-color="#04070d" />
+    </radialGradient>
+
+    <linearGradient id="rimGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#38bdf8" stop-opacity="0.7" />
+      <stop offset="50%" stop-color="#1e293b" stop-opacity="0.9" />
+      <stop offset="100%" stop-color="#22d3ee" stop-opacity="0.6" />
+    </linearGradient>
+
+    <linearGradient id="zGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#67e8f9" />
+      <stop offset="48%" stop-color="#38bdf8" />
+      <stop offset="100%" stop-color="#2563eb" />
+    </linearGradient>
+
+    <linearGradient id="tGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#a5f3fc" />
+      <stop offset="55%" stop-color="#06b6d4" />
+      <stop offset="100%" stop-color="#1d4ed8" />
+    </linearGradient>
+
+    <linearGradient id="plateGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#1e293b" />
+      <stop offset="100%" stop-color="#0b1220" />
+    </linearGradient>
+
+    <filter id="cyanGlow" x="-20%" y="-20%" width="140%" height="140%">
+      <feGaussianBlur stdDeviation="7" result="blur" />
+      <feMerge>
+        <feMergeNode in="blur" />
+        <feMergeNode in="SourceGraphic" />
+      </feMerge>
+    </filter>
+  </defs>
+
+  
+  <rect x="16" y="16" width="480" height="480" rx="108" fill="url(#bgGrad)" stroke="url(#rimGrad)" stroke-width="10" />
+  <rect x="30" y="30" width="452" height="452" rx="94" fill="none" stroke="#38bdf8" stroke-opacity="0.18" stroke-width="2" />
+
+  
+  <circle cx="256" cy="256" r="184" fill="none" stroke="#38bdf8" stroke-opacity="0.14" stroke-width="2" stroke-dasharray="14 10" />
+  <circle cx="256" cy="256" r="144" fill="none" stroke="#22d3ee" stroke-opacity="0.1" stroke-width="1.5" />
+
+  
+  <g stroke="#38bdf8" stroke-width="5" stroke-linecap="round" fill="none" opacity="0.88">
+    <path d="M 136 96 L 288 96" />
+    <circle cx="302" cy="96" r="9" fill="#090e1a" stroke="#67e8f9" stroke-width="4" />
+    <path d="M 244 416 L 154 416" />
+    <circle cx="140" cy="416" r="9" fill="#090e1a" stroke="#67e8f9" stroke-width="4" />
+  </g>
+
+  
+  <g filter="url(#cyanGlow)">
+    
+    <polygon points="76,134 256,134 154,326 234,326 210,370 76,370 178,178 100,178" fill="url(#zGrad)" stroke="#e0f2fe" stroke-width="3" stroke-linejoin="miter" />
+    
+    <polygon points="98,148 232,148 134,334 212,334 200,356 100,356 198,170 112,170" fill="url(#plateGrad)" opacity="0.55" />
+
+    
+    <polygon points="278,134 436,134 414,178 388,178 274,392 242,404 234,370 336,178 254,178" fill="url(#tGrad)" stroke="#cffafe" stroke-width="3" stroke-linejoin="miter" />
+    
+    <polygon points="286,148 416,148 404,166 372,166 266,368 252,374 352,166 274,166" fill="url(#plateGrad)" opacity="0.52" />
+
+    
+    <polygon points="324,370 398,370 361,302" fill="url(#zGrad)" stroke="#cffafe" stroke-width="2.5" opacity="0.92" />
+    <polygon points="344,358 378,358 361,326" fill="#090e1a" />
+  </g>
+</svg>

@@ -54,6 +54,13 @@ public class Main {
             serveHtml(exchange, Path.of("web", "admin.html"), "Admin UI (web/admin.html) not created yet");
         });
 
+        // Stage 7: Brand Icons & SEO Discovery Assets
+        server.createContext("/icon.svg", exchange -> serveStaticFile(exchange, Path.of("web", "icon.svg"), "image/svg+xml"));
+        server.createContext("/favicon.ico", exchange -> serveStaticFile(exchange, Path.of("web", "icon.svg"), "image/svg+xml"));
+        server.createContext("/manifest.json", exchange -> serveStaticFile(exchange, Path.of("web", "manifest.json"), "application/manifest+json; charset=utf-8"));
+        server.createContext("/robots.txt", exchange -> serveStaticFile(exchange, Path.of("web", "robots.txt"), "text/plain; charset=utf-8"));
+        server.createContext("/sitemap.xml", exchange -> serveStaticFile(exchange, Path.of("web", "sitemap.xml"), "application/xml; charset=utf-8"));
+
         server.createContext("/health", exchange -> {
             if (handleCorsPreflight(exchange, true)) return;
             String storage = db.isEnabled() ? "postgresql-neon" : "local-files";
@@ -220,10 +227,20 @@ public class Main {
             sendJson(exchange, 200, "{\"token\": \"" + rot.token + "\", \"role\": \"ADMIN\", \"expiresInSeconds\": " + rot.expiresInSeconds + ", \"absoluteRemainingSeconds\": " + rot.absoluteRemainingSeconds + "}", false);
         });
 
-        // Public list of active apps (Company APIs + User-Registered Apps)
+        // Scoped list of active apps: COMPANY APIs + only apps owned by the signed-in USER
         server.createContext("/apps", exchange -> {
             if (handleCorsPreflight(exchange, true)) return;
-            sendJson(exchange, 200, appRegistry.toJson(false), true);
+
+            String currentUser = null;
+            String token = guard.extractToken(exchange);
+            if (token != null && !token.isBlank()) {
+                String role = vault.getRole(token);
+                if ("USER".equalsIgnoreCase(role)) {
+                    currentUser = vault.getSubject(token);
+                }
+            }
+
+            sendJson(exchange, 200, appRegistry.toJsonForOwner(false, currentUser), true);
         });
 
         // Register a User App ("Shield My App"): Requires signed-in USER or ADMIN role (GUEST blocked)
@@ -642,10 +659,36 @@ public class Main {
         server.setExecutor(Executors.newVirtualThreadPerTaskExecutor());
         server.start();
         System.out.println("=====================================================================");
-        System.out.println(" Zero-Trust Gateway (Stage 6: Hybrid Auth + Hardened) on " + port);
+        System.out.println(" Zero-Trust Gateway (Stage 7: Branded + Hardened) on " + port);
         System.out.println(" User Portal:   http://localhost:" + port + "/");
         System.out.println(" Admin Console: http://localhost:" + port + "/admin");
         System.out.println("=====================================================================");
+    }
+
+    private static void serveStaticFile(HttpExchange exchange, Path filePath, String contentType) throws IOException {
+        if (!"GET".equalsIgnoreCase(exchange.getRequestMethod()) && !"HEAD".equalsIgnoreCase(exchange.getRequestMethod())) {
+            exchange.sendResponseHeaders(405, -1);
+            exchange.close();
+            return;
+        }
+        if (!Files.exists(filePath)) {
+            exchange.sendResponseHeaders(404, -1);
+            exchange.close();
+            return;
+        }
+        byte[] bytes = Files.readAllBytes(filePath);
+        addSecurityHeaders(exchange);
+        exchange.getResponseHeaders().set("Content-Type", contentType);
+        exchange.getResponseHeaders().set("Cache-Control", "public, max-age=86400");
+        if ("HEAD".equalsIgnoreCase(exchange.getRequestMethod())) {
+            exchange.sendResponseHeaders(200, -1);
+        } else {
+            exchange.sendResponseHeaders(200, bytes.length);
+            try (OutputStream os = exchange.getResponseBody()) {
+                os.write(bytes);
+            }
+        }
+        exchange.close();
     }
 
     private static byte[] readBodyLimited(HttpExchange exchange, int maxBytes) throws IOException {
