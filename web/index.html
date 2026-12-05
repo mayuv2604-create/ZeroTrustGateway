@@ -3,524 +3,2099 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Zero-Trust API Gateway — Developer Portal</title>
+  <title>Zero-Trust API Gateway — Developer Workspace</title>
   <style>
     :root {
-      --bg: #0b1120;
-      --surface: #111827;
-      --surface-2: #1e293b;
-      --border: #334155;
-      --text: #f1f5f9;
-      --muted: #94a3b8;
+      --bg: #09090b;
+      --surface: #111114;
+      --surface-2: #18181c;
+      --border: #27272a;
+      --border-strong: #3f3f46;
+      --text: #f4f4f5;
+      --muted: #a1a1aa;
       --accent: #38bdf8;
-      --accent-hover: #0ea5e9;
+      --accent-ink: #04131c;
       --ok: #22c55e;
-      --ok-bg: rgba(34, 197, 94, 0.14);
+      --ok-bg: rgba(34, 197, 94, 0.12);
       --bad: #ef4444;
-      --bad-bg: rgba(239, 68, 68, 0.14);
+      --bad-bg: rgba(239, 68, 68, 0.12);
       --warn: #f59e0b;
-      --code-bg: #020617;
+      --warn-bg: rgba(245, 158, 11, 0.12);
+      --code-bg: #050507;
     }
 
     body.high-contrast {
       --bg: #000000;
       --surface: #0a0a0a;
-      --surface-2: #171717;
+      --surface-2: #141414;
       --border: #ffffff;
+      --border-strong: #ffffff;
       --text: #ffffff;
       --muted: #e5e5e5;
       --accent: #ffd700;
-      --accent-hover: #ffea70;
+      --accent-ink: #000000;
       --ok: #00e5ff;
-      --ok-bg: rgba(0, 229, 255, 0.18);
+      --ok-bg: rgba(0, 229, 255, 0.16);
       --bad: #ff6b00;
-      --bad-bg: rgba(255, 107, 0, 0.2);
+      --bad-bg: rgba(255, 107, 0, 0.18);
       --warn: #ffd700;
+      --warn-bg: rgba(255, 215, 0, 0.16);
       --code-bg: #000000;
     }
 
     * { box-sizing: border-box; margin: 0; padding: 0; }
+
     body {
-      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      font-family: ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
       background: var(--bg);
       color: var(--text);
       line-height: 1.5;
-      padding: 24px 16px 48px;
+      min-height: 100vh;
+      padding-bottom: 56px;
+      overflow-x: hidden;
     }
 
-    .container { max-width: 1080px; margin: 0 auto; }
+    code, pre, .mono {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+    }
 
-    header {
+    .hidden { display: none !important; }
+
+    .container {
+      max-width: 1180px;
+      margin: 0 auto;
+      padding: 0 16px;
+    }
+
+    /* Sticky Top Header */
+    .topbar {
+      border-bottom: 1px solid var(--border);
+      background: rgba(17, 17, 20, 0.94);
+      backdrop-filter: blur(10px);
+      position: sticky;
+      top: 0;
+      z-index: 50;
+    }
+
+    .topbar-inner {
       display: flex;
-      flex-wrap: wrap;
       justify-content: space-between;
       align-items: center;
-      gap: 14px;
-      padding-bottom: 18px;
-      margin-bottom: 22px;
-      border-bottom: 1px solid var(--border);
-    }
-    .brand h1 { font-size: 1.45rem; letter-spacing: -0.02em; }
-    .brand p { color: var(--muted); font-size: 0.9rem; margin-top: 2px; }
-    .header-actions { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
-
-    .grid {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
-      gap: 18px;
-      margin-bottom: 18px;
+      gap: 10px;
+      padding: 11px 0;
     }
 
-    .card {
-      background: var(--surface);
-      border: 1px solid var(--border);
-      border-radius: 12px;
-      padding: 18px;
-      margin-bottom: 18px;
-    }
-    .grid .card { margin-bottom: 0; }
-    .card h2 { font-size: 1.05rem; margin-bottom: 6px; }
-    .card .sub { color: var(--muted); font-size: 0.86rem; margin-bottom: 14px; }
-
-    label { display: block; font-size: 0.82rem; color: var(--muted); margin-bottom: 5px; font-weight: 600; }
-    input, select {
-      width: 100%;
-      padding: 9px 11px;
-      border-radius: 8px;
-      border: 1px solid var(--border);
-      background: var(--surface-2);
-      color: var(--text);
-      font-size: 0.9rem;
-      margin-bottom: 12px;
+    .brand-group {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+      flex: 1;
     }
 
-    .btn {
+    .brand-title {
+      font-size: 0.98rem;
+      font-weight: 700;
+      letter-spacing: -0.02em;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    .health-pill {
       display: inline-flex;
       align-items: center;
-      justify-content: center;
       gap: 6px;
-      padding: 9px 14px;
-      border-radius: 8px;
-      border: 1px solid transparent;
-      font-weight: 600;
-      font-size: 0.88rem;
-      cursor: pointer;
-      text-decoration: none;
-      transition: opacity 0.15s;
-    }
-    .btn:hover { opacity: 0.9; }
-    .btn-primary { background: var(--accent); color: #020617; }
-    .btn-secondary { background: var(--surface-2); color: var(--text); border-color: var(--border); }
-    .btn-row { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
-
-    .token-box {
-      background: var(--code-bg);
-      border: 1px solid var(--border);
-      border-radius: 8px;
-      padding: 10px;
-      font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
-      font-size: 0.8rem;
-      word-break: break-all;
-      color: var(--accent);
-      min-height: 46px;
-      margin: 12px 0;
-    }
-
-    .badge {
-      display: inline-block;
-      padding: 2px 9px;
+      padding: 3px 9px;
       border-radius: 999px;
-      font-size: 0.74rem;
-      font-weight: 700;
-      border: 1px solid var(--border);
-    }
-    .badge-ok { color: var(--ok); background: var(--ok-bg); border-color: var(--ok); }
-    .badge-bad { color: var(--bad); background: var(--bad-bg); border-color: var(--bad); }
-    .badge-company { color: var(--accent); background: rgba(56, 189, 248, 0.14); border-color: var(--accent); }
-    .badge-user { color: var(--warn); background: rgba(245, 158, 11, 0.14); border-color: var(--warn); }
-
-    .status-line {
-      font-size: 0.85rem;
-      margin-top: 10px;
-      padding: 8px 10px;
-      border-radius: 8px;
+      font-size: 0.72rem;
+      font-weight: 600;
       border: 1px solid var(--border);
       background: var(--surface-2);
-      display: none;
+      color: var(--muted);
+      white-space: nowrap;
+      flex-shrink: 0;
     }
-    .status-line.show { display: block; }
-    .status-line.ok { border-color: var(--ok); color: var(--ok); background: var(--ok-bg); }
-    .status-line.bad { border-color: var(--bad); color: var(--bad); background: var(--bad-bg); }
 
-    .app-list { display: flex; flex-direction: column; gap: 10px; margin-bottom: 14px; }
-    .app-item {
-      display: flex;
-      justify-content: space-between;
+    .health-pill.up {
+      color: var(--ok);
+      border-color: rgba(34, 197, 94, 0.35);
+      background: var(--ok-bg);
+    }
+
+    .dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: currentColor;
+      flex-shrink: 0;
+    }
+
+    /* Unified 3-Line Menu (Desktop Dropdown + Mobile Drawer) */
+    .menu-wrap {
+      position: relative;
+      flex-shrink: 0;
+    }
+
+    .menu-trigger {
+      display: inline-flex;
       align-items: center;
-      gap: 12px;
-      flex-wrap: wrap;
-      padding: 12px;
-      border: 1px solid var(--border);
-      border-radius: 10px;
-      background: var(--surface-2);
-      cursor: pointer;
-    }
-    .app-item.active { border-color: var(--accent); outline: 1px solid var(--accent); }
-    .app-meta { font-size: 0.82rem; color: var(--muted); word-break: break-all; }
-
-    .tabs { display: flex; gap: 8px; margin-bottom: 10px; flex-wrap: wrap; }
-    .tab-btn {
-      padding: 6px 12px;
-      border-radius: 6px;
-      border: 1px solid var(--border);
+      gap: 8px;
+      padding: 7px 11px;
+      border-radius: 8px;
+      border: 1px solid var(--border-strong);
       background: var(--surface-2);
       color: var(--text);
       font-size: 0.82rem;
       font-weight: 600;
       cursor: pointer;
     }
-    .tab-btn.active { background: var(--accent); color: #020617; border-color: var(--accent); }
+
+    .menu-trigger:hover {
+      border-color: var(--accent);
+    }
+
+    .hamburger-icon {
+      display: inline-flex;
+      flex-direction: column;
+      gap: 3px;
+      width: 15px;
+    }
+
+    .hamburger-icon span {
+      display: block;
+      height: 2px;
+      width: 100%;
+      background: currentColor;
+      border-radius: 2px;
+    }
+
+    .menu-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.55);
+      z-index: 45;
+    }
+
+    .stage-dropdown {
+      position: absolute;
+      top: calc(100% + 8px);
+      left: 0;
+      width: 310px;
+      background: var(--surface);
+      border: 1px solid var(--border-strong);
+      border-radius: 12px;
+      padding: 10px;
+      box-shadow: 0 18px 40px rgba(0, 0, 0, 0.6);
+      z-index: 60;
+    }
+
+    .dropdown-label {
+      font-size: 0.69rem;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--muted);
+      padding: 4px 8px 6px;
+      font-weight: 700;
+    }
+
+    .dropdown-item {
+      width: 100%;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      padding: 9px 10px;
+      border-radius: 8px;
+      border: 1px solid transparent;
+      background: transparent;
+      color: var(--text);
+      font-size: 0.82rem;
+      font-weight: 600;
+      text-align: left;
+      cursor: pointer;
+      margin-bottom: 4px;
+    }
+
+    .dropdown-item:hover {
+      background: var(--surface-2);
+      border-color: var(--border);
+    }
+
+    .dropdown-item.active {
+      background: rgba(56, 189, 248, 0.12);
+      border-color: var(--accent);
+    }
+
+    .dropdown-item.danger {
+      color: var(--bad);
+    }
+
+    .dropdown-item.danger:hover {
+      background: var(--bad-bg);
+      border-color: rgba(239, 68, 68, 0.4);
+    }
+
+    .dropdown-item.primary-action {
+      color: var(--accent);
+    }
+
+    .dropdown-item.primary-action:hover {
+      background: rgba(56, 189, 248, 0.12);
+      border-color: rgba(56, 189, 248, 0.4);
+    }
+
+    .dropdown-account-box {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+      padding: 8px 10px;
+      border-radius: 8px;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      margin-bottom: 6px;
+      font-size: 0.8rem;
+    }
+
+    .dropdown-divider {
+      height: 1px;
+      background: var(--border);
+      margin: 7px 0;
+    }
+
+    .header-controls {
+      display: flex;
+      gap: 8px;
+      align-items: center;
+      flex-shrink: 0;
+    }
+
+    /* Session / Token Strip */
+    .session-strip {
+      border-bottom: 1px solid var(--border);
+      background: var(--surface);
+      padding: 9px 0;
+    }
+
+    .session-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+      font-size: 0.8rem;
+    }
+
+    .session-meta {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+      min-width: 0;
+    }
+
+    .token-chip {
+      padding: 3px 8px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      background: var(--code-bg);
+      color: var(--accent);
+      font-size: 0.74rem;
+      max-width: 220px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    /* Buttons & Inputs */
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      padding: 8px 13px;
+      border-radius: 8px;
+      border: 1px solid transparent;
+      font-size: 0.82rem;
+      font-weight: 600;
+      cursor: pointer;
+      text-decoration: none;
+      transition: opacity 0.14s ease, border-color 0.14s ease;
+    }
+    .btn:hover:not(:disabled) { opacity: 0.9; }
+    .btn:disabled { opacity: 0.45; cursor: not-allowed; }
+    .btn-sm { padding: 5px 10px; font-size: 0.76rem; border-radius: 7px; }
+    .btn-primary { background: var(--accent); color: var(--accent-ink); }
+    .btn-secondary { background: var(--surface-2); color: var(--text); border-color: var(--border); }
+    .btn-ghost { background: transparent; color: var(--muted); border-color: var(--border); }
+    .btn-danger { background: var(--bad-bg); color: var(--bad); border-color: rgba(239, 68, 68, 0.4); }
+
+    .btn-row {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      align-items: center;
+    }
+
+    label {
+      display: block;
+      font-size: 0.76rem;
+      font-weight: 600;
+      color: var(--muted);
+      margin-bottom: 5px;
+      letter-spacing: 0.01em;
+    }
+
+    input, select, textarea {
+      width: 100%;
+      padding: 9px 11px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--surface-2);
+      color: var(--text);
+      font-size: 0.86rem;
+      margin-bottom: 11px;
+    }
+
+    input:focus, select:focus, textarea:focus {
+      outline: none;
+      border-color: var(--accent);
+    }
+
+    textarea {
+      font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+      font-size: 0.78rem;
+      resize: vertical;
+      min-height: 76px;
+    }
+
+    /* Dual Entry Gate */
+    .entry-wrap {
+      padding: 32px 0;
+    }
+
+    .entry-header {
+      margin-bottom: 20px;
+    }
+
+    .entry-header h1 {
+      font-size: 1.55rem;
+      letter-spacing: -0.025em;
+      margin-bottom: 6px;
+    }
+
+    .entry-header p {
+      color: var(--muted);
+      font-size: 0.9rem;
+      max-width: 680px;
+    }
+
+    .entry-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
+      gap: 16px;
+    }
+
+    /* Cards & Bands */
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 16px;
+      min-width: 0;
+    }
+
+    .card-title {
+      font-size: 0.96rem;
+      font-weight: 700;
+      letter-spacing: -0.01em;
+      margin-bottom: 4px;
+    }
+
+    .card-sub {
+      font-size: 0.81rem;
+      color: var(--muted);
+      margin-bottom: 13px;
+    }
+
+    .band {
+      margin-top: 16px;
+    }
+
+    .split-2 {
+      display: grid;
+      grid-template-columns: 1fr 1.15fr;
+      gap: 16px;
+      align-items: start;
+    }
+
+    .equal-2 {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
+      gap: 16px;
+      align-items: start;
+    }
+
+    .method-row {
+      display: grid;
+      grid-template-columns: 110px 1fr;
+      gap: 10px;
+    }
+
+    /* Auto-Verifying Stepper Cards */
+    .step-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(min(100%, 210px), 1fr));
+      gap: 10px;
+    }
+
+    .step-card {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      padding: 12px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--surface-2);
+      cursor: pointer;
+      transition: border-color 0.14s ease;
+    }
+
+    .step-card:hover { border-color: var(--border-strong); }
+    .step-card.current { border-color: var(--accent); }
+    .step-card.step-ok { border-color: rgba(34, 197, 94, 0.55); background: rgba(34, 197, 94, 0.06); }
+    .step-card.step-bad { border-color: rgba(239, 68, 68, 0.55); background: rgba(239, 68, 68, 0.06); }
+
+    .step-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .stage-footer {
+      margin-top: 16px;
+      padding: 14px 16px;
+      border-radius: 12px;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+
+    /* Badges & Alerts */
+    .badge {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 0.69rem;
+      font-weight: 700;
+      border: 1px solid var(--border);
+      text-transform: uppercase;
+      letter-spacing: 0.03em;
+      white-space: nowrap;
+    }
+    .badge-ok { color: var(--ok); background: var(--ok-bg); border-color: rgba(34, 197, 94, 0.4); }
+    .badge-bad { color: var(--bad); background: var(--bad-bg); border-color: rgba(239, 68, 68, 0.4); }
+    .badge-warn { color: var(--warn); background: var(--warn-bg); border-color: rgba(245, 158, 11, 0.4); }
+    .badge-accent { color: var(--accent); background: rgba(56, 189, 248, 0.12); border-color: rgba(56, 189, 248, 0.4); }
+    .badge-muted { color: var(--muted); background: var(--surface); border-color: var(--border); }
+
+    .alert {
+      margin-top: 10px;
+      padding: 8px 11px;
+      border-radius: 8px;
+      font-size: 0.8rem;
+      border: 1px solid var(--border);
+      background: var(--surface-2);
+      display: none;
+    }
+    .alert.show { display: block; }
+    .alert.ok { color: var(--ok); background: var(--ok-bg); border-color: rgba(34, 197, 94, 0.4); }
+    .alert.bad { color: var(--bad); background: var(--bad-bg); border-color: rgba(239, 68, 68, 0.4); }
+    .alert.warn { color: var(--warn); background: var(--warn-bg); border-color: rgba(245, 158, 11, 0.4); }
+
+    /* Selectable App Cards */
+    .app-picker {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      margin-bottom: 14px;
+      max-height: 220px;
+      overflow-y: auto;
+    }
+
+    .picker-item {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      padding: 10px 12px;
+      border-radius: 9px;
+      border: 1px solid var(--border);
+      background: var(--surface-2);
+      cursor: pointer;
+      transition: border-color 0.14s ease;
+    }
+    .picker-item:hover { border-color: var(--border-strong); }
+    .picker-item.active { border-color: var(--accent); background: rgba(56, 189, 248, 0.06); }
+
+    /* Inspector & Code */
+    .inspector-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+      margin-bottom: 10px;
+    }
+
+    .mini-tabs {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+
+    .mini-tab {
+      padding: 4px 10px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      background: var(--surface-2);
+      color: var(--muted);
+      font-size: 0.76rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    .mini-tab.active {
+      background: var(--accent);
+      color: var(--accent-ink);
+      border-color: var(--accent);
+    }
 
     pre {
       background: var(--code-bg);
       border: 1px solid var(--border);
       border-radius: 8px;
       padding: 12px;
+      font-size: 0.77rem;
       overflow-x: auto;
-      font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
-      font-size: 0.8rem;
       max-height: 260px;
       white-space: pre-wrap;
       word-break: break-word;
     }
 
-    .meta-row {
+    /* Pipeline Gates */
+    .gate-list {
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+    }
+
+    .gate-row {
       display: flex;
       justify-content: space-between;
       align-items: center;
-      gap: 10px;
-      flex-wrap: wrap;
-      font-size: 0.85rem;
+      gap: 8px;
+      padding: 8px 11px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--surface-2);
+      font-size: 0.8rem;
+    }
+
+    /* Table & History */
+    .table-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.8rem;
+    }
+    th, td {
+      text-align: left;
+      padding: 9px 10px;
+      border-bottom: 1px solid var(--border);
+      vertical-align: middle;
+    }
+    th {
       color: var(--muted);
+      font-size: 0.72rem;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+    }
+
+    .history-row { cursor: pointer; }
+    .history-row:hover { background: var(--surface-2); }
+
+    /* Strike Meter */
+    .strike-segments {
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 8px;
+      margin: 10px 0;
+    }
+    .strike-seg {
+      height: 10px;
+      border-radius: 6px;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+    }
+    .strike-seg.filled { background: var(--warn); border-color: var(--warn); }
+    .strike-seg.banned { background: var(--bad); border-color: var(--bad); }
+
+    .lab-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 1fr));
+      gap: 9px;
+    }
+
+    .lab-btn-card {
+      text-align: left;
+      padding: 11px;
+      border-radius: 9px;
+      border: 1px solid var(--border);
+      background: var(--surface-2);
+      color: var(--text);
+      cursor: pointer;
+      transition: border-color 0.14s ease;
+    }
+    .lab-btn-card:hover { border-color: var(--accent); }
+    .lab-btn-card strong { display: block; font-size: 0.83rem; margin-bottom: 2px; }
+    .lab-btn-card span { display: block; font-size: 0.74rem; color: var(--muted); }
+
+    /* Tablet & Mobile Responsive Rules */
+    @media (max-width: 880px) {
+      .split-2 { grid-template-columns: 1fr; }
+    }
+
+    @media (max-width: 640px) {
+      .container { padding: 0 12px; }
+      .topbar-inner { padding: 10px 0; }
+      .brand-title { font-size: 0.9rem; }
+      .health-text-extra { display: none; }
+
+      /* Compact trigger label on narrow screens */
+      .menu-stage-text { display: none; }
+      .menu-trigger { padding: 8px 10px; }
+
+      /* Hide topbar High Contrast button inside workspace on mobile (it lives in the ☰ menu) */
+      body.in-workspace .desktop-contrast-btn { display: none; }
+
+      /* Full-width floating mobile drawer */
+      .stage-dropdown {
+        position: fixed;
+        top: 56px;
+        left: 12px;
+        right: 12px;
+        width: auto;
+        max-height: calc(100vh - 72px);
+        overflow-y: auto;
+        padding: 12px;
+      }
+
+      .dropdown-item { padding: 11px 12px; font-size: 0.88rem; }
+
+      .session-row {
+        flex-direction: column;
+        align-items: stretch;
+        gap: 8px;
+      }
+      .token-chip { max-width: 100%; }
+      .session-actions { width: 100%; }
+      .session-actions .btn { flex: 1; }
+
+      .method-row { grid-template-columns: 1fr; gap: 0; }
+
+      .stage-footer {
+        flex-direction: column;
+        align-items: stretch;
+      }
+      .stage-footer .btn-row,
+      .stage-footer > .btn {
+        width: 100%;
+      }
+      .stage-footer .btn { flex: 1; }
     }
   </style>
 </head>
 <body>
-  <div class="container">
-    <header>
-      <div class="brand">
-        <h1>Zero-Trust API Gateway — Developer Portal</h1>
-        <p>Mint short-lived USER tokens, connect to Company APIs, or shield your own backend behind our Reverse Proxy.</p>
-      </div>
-      <div class="header-actions">
-        <button class="btn btn-secondary" onclick="toggleContrast()">High-Contrast Mode</button>
-      </div>
-    </header>
+  <!-- Backdrop for Mobile / Desktop Menu -->
+  <div id="menuBackdrop" class="menu-backdrop hidden" onclick="closeStageMenu()"></div>
 
-    <div class="grid">
-      <!-- 1. USER Token Minting -->
-      <section class="card">
-        <h2>1. Your Session Token (USER Only)</h2>
-        <p class="sub">HMAC-SHA256 signed Mini-JWT valid for 60 seconds. Required for all proxy and registration calls.</p>
-        <div class="btn-row">
-          <button class="btn btn-primary" onclick="issueUserToken()">Generate USER Token</button>
-          <button class="btn btn-secondary" onclick="copyText(currentToken, 'tokenStatus')">Copy Token</button>
-        </div>
-        <div class="token-box" id="tokenDisplay">No active token yet. Click "Generate USER Token".</div>
-        <div class="meta-row">
-          <span id="tokenRole">Role: —</span>
-          <span id="tokenTimer">Expires in: —</span>
-        </div>
-        <div class="status-line" id="tokenStatus"></div>
-      </section>
+  <!-- Sticky Top Navigation (Single-Row on Desktop & Mobile) -->
+  <header class="topbar">
+    <div class="container topbar-inner">
+      <div class="brand-group">
+        <!-- Unified 3-Line Menu (Stages + Guide + Contrast + Sign In / Log Out) -->
+        <div id="stageMenuWrap" class="menu-wrap hidden">
+          <button class="menu-trigger" id="stageMenuBtn" onclick="toggleStageMenu(event)" aria-expanded="false" aria-haspopup="true" aria-label="Open Workspace Menu">
+            <span class="hamburger-icon" aria-hidden="true"><span></span><span></span><span></span></span>
+            <span class="menu-stage-text" id="activeStageLabel">1. API Playground</span>
+            <span class="menu-stage-text" style="font-size: 0.7rem; color: var(--muted);">▾</span>
+          </button>
 
-      <!-- 2. Shield My App (Option A) -->
-      <section class="card">
-        <h2>2. Shield My App (Register Backend URL)</h2>
-        <p class="sub">Put any public API behind our Zero-Trust token guard, rate limiter, and SSRF firewall.</p>
-        <label for="appName">App Name</label>
-        <input id="appName" type="text" placeholder="e.g., Weather Backend or Student API" />
-        <label for="appUrl">Target Backend URL (http/https public URL)</label>
-        <input id="appUrl" type="url" placeholder="https://jsonplaceholder.typicode.com/todos" />
-        <div class="btn-row">
-          <button class="btn btn-primary" onclick="registerApp()">Register & Get Proxy URL</button>
-          <button class="btn btn-secondary" onclick="testSsrfBlock()">Test SSRF Block (127.0.0.1)</button>
+          <div id="stageDropdown" class="stage-dropdown hidden" role="menu">
+            <div class="dropdown-label">Stages</div>
+            <button class="dropdown-item active" id="menu-playground" onclick="selectStageFromMenu('playground')">
+              <span>1. API Playground</span>
+              <span class="badge badge-muted" id="menu-badge-1">○ TODO</span>
+            </button>
+            <button class="dropdown-item" id="menu-shield" onclick="selectStageFromMenu('shield')">
+              <span>2. Shield My App</span>
+              <span class="badge badge-muted" id="menu-badge-2">○ TODO</span>
+            </button>
+            <button class="dropdown-item" id="menu-lab" onclick="selectStageFromMenu('lab')">
+              <span>3. Security Lab</span>
+              <span class="badge badge-muted" id="menu-badge-3">○ TODO</span>
+            </button>
+
+            <div class="dropdown-divider"></div>
+            <div class="dropdown-label">Workspace</div>
+            <button class="dropdown-item" onclick="toggleGuideFromMenu()">
+              <span id="menuGuideToggleText">Hide Quick Start Tracker</span>
+              <span class="badge badge-accent">GUIDE</span>
+            </button>
+            <button class="dropdown-item" onclick="toggleContrast(); syncContrastLabel();">
+              <span>High Contrast Mode</span>
+              <span class="badge badge-muted" id="menuContrastBadge">OFF</span>
+            </button>
+
+            <div class="dropdown-divider"></div>
+            <div class="dropdown-label">Account</div>
+            <div class="dropdown-account-box">
+              <strong id="menuAccountUser">guest</strong>
+              <span id="menuAccountRole" class="badge badge-accent">GUEST</span>
+            </div>
+            <button class="dropdown-item primary-action" id="menuSignInBtn" onclick="openAuthModal()">
+              <span>Sign In / Create Account</span>
+              <span class="badge badge-accent">LOGIN</span>
+            </button>
+            <button class="dropdown-item danger" id="menuLogoutBtn" onclick="signOutToEntry()" style="margin-bottom: 0;">
+              <span>Log Out</span>
+              <span class="badge badge-bad">EXIT</span>
+            </button>
+          </div>
         </div>
-        <div class="status-line" id="registerStatus"></div>
-      </section>
+
+        <span class="brand-title">Zero-Trust Gateway</span>
+        <span id="healthPill" class="health-pill"><span class="dot"></span> Checking...</span>
+      </div>
+
+      <div class="header-controls">
+        <button class="btn btn-secondary btn-sm desktop-contrast-btn" onclick="toggleContrast()">High Contrast</button>
+      </div>
+    </div>
+  </header>
+
+  <!-- Session & Token Bar (Shown once in Workspace) -->
+  <div id="sessionBar" class="session-strip hidden">
+    <div class="container session-row">
+      <div class="session-meta">
+        <span id="sessionRoleBadge" class="badge badge-accent">GUEST</span>
+        <strong id="sessionUserLabel" style="font-size: 0.82rem;">guest</strong>
+        <span id="sessionTimerLabel" class="mono" style="color: var(--muted); font-size: 0.78rem;">TTL: —</span>
+        <span id="sessionTokenChip" class="token-chip">No token</span>
+      </div>
+      <div class="btn-row session-actions">
+        <button class="btn btn-secondary btn-sm" onclick="copyCurrentToken()">Copy Token</button>
+        <button class="btn btn-primary btn-sm" id="refreshSessionBtn" onclick="refreshOrMintSession()">New Guest Token</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- DUAL ENTRY SCREEN (Sign In / Join vs. Continue as Guest) -->
+  <main id="entryView" class="container entry-wrap">
+    <div class="entry-header">
+      <span class="badge badge-accent" style="margin-bottom: 10px;">HMAC-SHA256 • PBKDF2 • SSRF Guard</span>
+      <h1>Zero-Trust API Gateway</h1>
+      <p>Protect upstream APIs behind token verification, per-IP rate limiting, threat auto-bans, and SSRF filtering. Join with a developer account or jump straight into the Guest sandbox.</p>
     </div>
 
-    <!-- 3. Active Protected APIs + Live Tester -->
-    <section class="card">
-      <div class="meta-row" style="margin-bottom: 10px;">
-        <div>
-          <h2>3. Protected APIs (Company + Shielded User Apps)</h2>
-          <p class="sub" style="margin-bottom: 0;">Select any API below to generate ready-to-paste integration code for your app or test it live.</p>
+    <div class="entry-grid">
+      <!-- Path A: Registered Developer Account -->
+      <section class="card">
+        <div class="card-title">Developer Account (Sign In / Join)</div>
+        <p class="card-sub">Salted PBKDF2-HMAC-SHA256 credentials stored in PostgreSQL. Unlocks custom app registration and owner deletion (15m token TTL).</p>
+
+        <div class="mini-tabs" style="margin-bottom: 12px;">
+          <button class="mini-tab active" id="authModeLogin" onclick="setAuthMode('login')">Sign In</button>
+          <button class="mini-tab" id="authModeSignup" onclick="setAuthMode('signup')">Create Account</button>
         </div>
-        <button class="btn btn-secondary" onclick="loadApps()">Refresh List</button>
+
+        <label for="authUsername">Username (3–24 letters, numbers, _, ., -)</label>
+        <input id="authUsername" type="text" placeholder="e.g., mayuresh_dev" autocomplete="username" />
+
+        <label for="authPassword">Password (min 8 chars for new accounts)</label>
+        <input id="authPassword" type="password" placeholder="Enter password" autocomplete="current-password" />
+
+        <div class="btn-row">
+          <button class="btn btn-primary" style="width: 100%;" id="authSubmitBtn" onclick="submitAuthForm()">Sign In &amp; Open Workspace</button>
+        </div>
+        <div class="alert" id="authAlert"></div>
+      </section>
+
+      <!-- Path B: Instant Guest Sandbox -->
+      <section class="card">
+        <div class="card-title">Just Testing? Continue as Guest</div>
+        <p class="card-sub">Zero signup required. Issues a 60-second <code class="mono">GUEST</code> token so you can immediately call protected endpoints, inspect live JSON, and run Security Lab checks.</p>
+
+        <div class="gate-list" style="margin-bottom: 14px;">
+          <div class="gate-row">
+            <span>API Playground &amp; Live Proxy</span>
+            <span class="badge badge-ok">✓ Included</span>
+          </div>
+          <div class="gate-row">
+            <span>Security Lab Attack Simulations</span>
+            <span class="badge badge-ok">✓ Included</span>
+          </div>
+          <div class="gate-row">
+            <span>Shield Custom Apps &amp; Owner Delete</span>
+            <span class="badge badge-warn">! Sign In Needed</span>
+          </div>
+        </div>
+
+        <button class="btn btn-secondary" style="width: 100%;" onclick="continueAsGuest()">Continue as Guest Sandbox</button>
+        <div class="alert" id="guestAlert"></div>
+      </section>
+    </div>
+  </main>
+
+  <!-- MAIN 3-STAGE WORKSPACE -->
+  <main id="workspaceView" class="container hidden" style="padding-top: 16px;">
+    <!-- Auto-Verifying Guided Tracker -->
+    <div id="quickStartCard" class="card" style="margin-bottom: 14px; border-color: rgba(56, 189, 248, 0.35);">
+      <div class="inspector-head" style="margin-bottom: 12px;">
+        <div>
+          <div class="card-title">Guided Setup &amp; Live Verification (<span id="progressCountLabel">0 / 3</span> Verified)</div>
+          <p class="card-sub" style="margin-bottom: 0;">Complete each stage below — actions verify automatically. Tap <strong>☰</strong> anytime to switch stages, sign in, or log out.</p>
+        </div>
+        <button class="btn btn-ghost btn-sm" onclick="dismissGuide()">Hide Guide</button>
       </div>
 
-      <div class="app-list" id="appList">Loading active endpoints...</div>
-
-      <div class="grid" style="margin-top: 14px;">
-        <div>
-          <label for="subPath">Optional Sub-Path (e.g., /1 or ?_limit=2)</label>
-          <input id="subPath" type="text" value="/1" oninput="renderSnippet()" />
-          <div class="btn-row">
-            <button class="btn btn-primary" onclick="callSelectedProxy()">Send Live Proxied Request</button>
-            <button class="btn btn-secondary" onclick="testUnauthorizedAdmin()">Test /api/admin (403 RBAC)</button>
+      <div class="step-grid">
+        <div class="step-card current" id="stepCard-1" onclick="switchTab('playground')">
+          <div class="step-head">
+            <span class="mono" style="font-size: 0.72rem; color: var(--muted);">STAGE 1</span>
+            <span class="badge badge-muted" id="stepBadge-1">○ TODO</span>
           </div>
-          <div class="status-line" id="proxyStatus"></div>
-          <pre id="proxyOutput" style="margin-top: 10px;">Response preview will appear here...</pre>
+          <strong style="font-size: 0.84rem;">Test API Playground</strong>
+          <span style="font-size: 0.75rem; color: var(--muted);" id="stepDetail-1">Send a verified GET or POST request below.</span>
         </div>
 
-        <div>
-          <label>Integration Code for Your App</label>
-          <div class="tabs">
-            <button class="tab-btn active" id="tab-js" onclick="setTab('js')">JavaScript (fetch)</button>
-            <button class="tab-btn" id="tab-py" onclick="setTab('py')">Python (requests)</button>
-            <button class="tab-btn" id="tab-curl" onclick="setTab('curl')">cURL</button>
-            <button class="btn btn-secondary" style="padding: 5px 10px; font-size: 0.78rem;" onclick="copySnippet()">Copy Code</button>
+        <div class="step-card" id="stepCard-2" onclick="switchTab('shield')">
+          <div class="step-head">
+            <span class="mono" style="font-size: 0.72rem; color: var(--muted);">STAGE 2</span>
+            <span class="badge badge-muted" id="stepBadge-2">○ TODO</span>
           </div>
-          <pre id="codeSnippet"></pre>
+          <strong style="font-size: 0.84rem;">Shield Your App</strong>
+          <span style="font-size: 0.75rem; color: var(--muted);" id="stepDetail-2">Sign in and register an upstream URL to get a /proxy/ route.</span>
+        </div>
+
+        <div class="step-card" id="stepCard-3" onclick="switchTab('lab')">
+          <div class="step-head">
+            <span class="mono" style="font-size: 0.72rem; color: var(--muted);">STAGE 3</span>
+            <span class="badge badge-muted" id="stepBadge-3">○ TODO</span>
+          </div>
+          <strong style="font-size: 0.84rem;">Verify Security Lab</strong>
+          <span style="font-size: 0.75rem; color: var(--muted);" id="stepDetail-3">Run any attack check and confirm the gateway blocks it.</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="alert" id="globalAlert" style="margin-bottom: 14px;"></div>
+
+    <!-- ===================================================================== -->
+    <!-- STAGE 1: API PLAYGROUND                                               -->
+    <!-- ===================================================================== -->
+    <section id="tab-playground" class="tab-panel">
+      <div class="split-2">
+        <div class="card">
+          <div class="card-title">Request Builder</div>
+          <p class="card-sub">Pick a protected route, choose GET (read) or POST (send data), and fire a token-verified call.</p>
+
+          <div class="inspector-head">
+            <label style="margin-bottom: 0;">Protected Endpoints</label>
+            <button class="btn btn-secondary btn-sm" onclick="loadApps()">Refresh</button>
+          </div>
+          <div class="app-picker" id="playgroundAppPicker">Loading endpoints...</div>
+
+          <div class="method-row">
+            <div>
+              <label for="pgMethod">Method</label>
+              <select id="pgMethod" onchange="renderCodeSnippet()">
+                <option value="GET">GET</option>
+                <option value="POST">POST</option>
+              </select>
+            </div>
+            <div>
+              <label for="pgSubPath">Sub-path or Query</label>
+              <input id="pgSubPath" type="text" value="/1" oninput="renderCodeSnippet()" />
+            </div>
+          </div>
+
+          <div id="pgBodyWrap" class="hidden">
+            <label for="pgJsonBody">POST JSON Body (1 MB max)</label>
+            <textarea id="pgJsonBody">{"title":"gateway-test","body":"hello"}</textarea>
+          </div>
+
+          <div class="btn-row">
+            <button class="btn btn-primary" onclick="sendPlaygroundRequest()">Send Verified Request</button>
+            <button class="btn btn-secondary" onclick="callDirectProtectedData()">Call /api/data</button>
+          </div>
+          <div class="alert" id="pgAlert"></div>
+        </div>
+
+        <div class="card">
+          <div class="inspector-head">
+            <div>
+              <div class="card-title">Response Inspector</div>
+              <p class="card-sub" style="margin-bottom: 0;" id="pgMetaLine">No request sent yet.</p>
+            </div>
+            <div class="mini-tabs">
+              <button class="mini-tab active" id="respModeBody" onclick="setResponseMode('body')">Body</button>
+              <button class="mini-tab" id="respModeHeaders" onclick="setResponseMode('headers')">Headers</button>
+            </div>
+          </div>
+          <pre id="pgResponsePre" style="min-height: 240px;">Send a request from the Request Builder to inspect the gateway response.</pre>
+        </div>
+      </div>
+
+      <div class="card band">
+        <div class="inspector-head">
+          <div>
+            <div class="card-title">Integration Snippet</div>
+            <p class="card-sub" style="margin-bottom: 0;">Copy-paste code for your own website or app using the selected route and active token.</p>
+          </div>
+          <div class="btn-row">
+            <div class="mini-tabs" style="margin-bottom: 0;">
+              <button class="mini-tab active" id="snip-curl" onclick="setSnippetLang('curl')">cURL</button>
+              <button class="mini-tab" id="snip-js" onclick="setSnippetLang('js')">fetch (JS)</button>
+              <button class="mini-tab" id="snip-py" onclick="setSnippetLang('py')">requests (Py)</button>
+            </div>
+            <button class="btn btn-secondary btn-sm" onclick="copySnippet()">Copy</button>
+          </div>
+        </div>
+        <pre id="codeSnippetPre"></pre>
+      </div>
+
+      <div class="equal-2 band">
+        <div class="card">
+          <div class="card-title">Zero-Trust Pipeline Evaluation</div>
+          <p class="card-sub">Live checkpoint readout for your most recent request.</p>
+          <div class="gate-list" id="pipelineGates">
+            <div class="gate-row"><span>1. IP Ban Guard</span><span class="badge badge-accent">READY</span></div>
+            <div class="gate-row"><span>2. Token-Bucket Rate Limiter</span><span class="badge badge-accent">READY</span></div>
+            <div class="gate-row"><span>3. HMAC Signature &amp; TTL Check</span><span class="badge badge-accent">READY</span></div>
+            <div class="gate-row"><span>4. SSRF &amp; 2 MB Payload Guard</span><span class="badge badge-accent">READY</span></div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="inspector-head">
+            <div>
+              <div class="card-title">Session Request Log</div>
+              <p class="card-sub" style="margin-bottom: 0;">Tap any row to reload its response into the inspector.</p>
+            </div>
+            <button class="btn btn-ghost btn-sm" onclick="clearHistory()">Clear</button>
+          </div>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Time</th>
+                  <th>Endpoint</th>
+                  <th>Status</th>
+                  <th>Latency</th>
+                </tr>
+              </thead>
+              <tbody id="pgHistoryBody">
+                <tr><td colspan="4" style="color: var(--muted);">No requests recorded yet.</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <div class="stage-footer">
+        <div>
+          <strong style="font-size: 0.85rem;">Stage 1 Status: <span id="footerStatus-1">○ TODO — Send a request above to verify</span></strong>
+          <div style="font-size: 0.76rem; color: var(--muted);">Next up: put your own backend URL behind the gateway.</div>
+        </div>
+        <button class="btn btn-primary" onclick="switchTab('shield')">Move to Step 2: Shield My App →</button>
+      </div>
+    </section>
+
+    <!-- ===================================================================== -->
+    <!-- STAGE 2: SHIELD MY APP                                                -->
+    <!-- ===================================================================== -->
+    <section id="tab-shield" class="tab-panel hidden">
+      <div class="split-2">
+        <div class="card">
+          <div class="card-title">Register Upstream API</div>
+          <p class="card-sub">Route any public HTTP/HTTPS API through your Zero-Trust reverse proxy.</p>
+
+          <div id="guestShieldNotice" class="alert warn show" style="margin-bottom: 12px;">
+            You are browsing as <strong>Guest</strong>. Sign in with a developer account to register or delete custom apps.
+            <div style="margin-top: 8px;">
+              <button class="btn btn-primary btn-sm" onclick="openAuthModal()">Sign In / Create Account</button>
+            </div>
+          </div>
+
+          <label for="regAppName">App Name</label>
+          <input id="regAppName" type="text" placeholder="e.g., Public Posts API" oninput="updateRoutePreview()" />
+
+          <label for="regTargetUrl">Target Upstream URL (public http/https)</label>
+          <input id="regTargetUrl" type="url" placeholder="https://jsonplaceholder.typicode.com/posts" oninput="updateRoutePreview()" />
+
+          <label>Quick Sample Targets</label>
+          <div class="btn-row" style="margin-bottom: 12px;">
+            <button type="button" class="btn btn-ghost btn-sm" onclick="fillSampleApp('JSONPlaceholder Users', 'https://jsonplaceholder.typicode.com/users')">Users API</button>
+            <button type="button" class="btn btn-ghost btn-sm" onclick="fillSampleApp('JSONPlaceholder Todos', 'https://jsonplaceholder.typicode.com/todos')">Todos API</button>
+          </div>
+
+          <button class="btn btn-primary" id="registerAppBtn" onclick="registerCustomApp()">Shield &amp; Issue Proxy Route</button>
+          <div class="alert" id="regAlert"></div>
+        </div>
+
+        <div class="card">
+          <div class="card-title">Route Preview &amp; Attached Protections</div>
+          <p class="card-sub">Every registered app inherits these controls automatically.</p>
+
+          <label>Generated Proxy Endpoint</label>
+          <pre id="routePreviewPre" style="min-height: 54px; margin-bottom: 12px;"></pre>
+
+          <div class="gate-list">
+            <div class="gate-row"><span>Bearer Token Verification</span><span class="badge badge-ok">✓ Enforced</span></div>
+            <div class="gate-row"><span>SSRF Private-IP + 3-Redirect Cap</span><span class="badge badge-ok">✓ Enforced</span></div>
+            <div class="gate-row"><span>1 MB Body / 2 MB Upstream Cap</span><span class="badge badge-ok">✓ Enforced</span></div>
+            <div class="gate-row"><span>Owner-Scoped Deletion</span><span class="badge badge-accent">USER Role</span></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="card band">
+        <div class="inspector-head">
+          <div>
+            <div class="card-title">Shielded Routes Directory</div>
+            <p class="card-sub" style="margin-bottom: 0;">Company endpoints and user-registered apps currently active on the gateway.</p>
+          </div>
+          <button class="btn btn-secondary btn-sm" onclick="loadApps()">Refresh Directory</button>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>App</th>
+                <th>Type / Owner</th>
+                <th>Proxy Path</th>
+                <th>Actions</th>
+              </tr>
+            </thead>
+            <tbody id="appsTableBody">
+              <tr><td colspan="4" style="color: var(--muted);">Loading routes...</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="equal-2 band">
+        <div class="card">
+          <div class="card-title">3-Step Upstream Migration</div>
+          <p class="card-sub">Point future apps to the gateway without changing your backend service.</p>
+          <div class="gate-list">
+            <div class="gate-row"><span>1. Register upstream URL &amp; receive <code class="mono">/proxy/&lt;id&gt;</code></span><span class="badge badge-accent">Step 1</span></div>
+            <div class="gate-row"><span>2. Mint a <code class="mono">USER</code> or <code class="mono">GUEST</code> token</span><span class="badge badge-accent">Step 2</span></div>
+            <div class="gate-row"><span>3. Send requests with <code class="mono">Authorization: Bearer</code></span><span class="badge badge-accent">Step 3</span></div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-title">SSRF Rejection Rules</div>
+          <p class="card-sub">Targets matching any of these are rejected at registration or proxy time.</p>
+          <div class="gate-list">
+            <div class="gate-row"><span>Loopback &amp; Metadata (<code class="mono">127.0.0.1</code>, <code class="mono">::1</code>, <code class="mono">169.254.169.254</code>)</span><span class="badge badge-bad">✕ 403</span></div>
+            <div class="gate-row"><span>RFC1918 Private Ranges (<code class="mono">10.x</code>, <code class="mono">172.16-31.x</code>, <code class="mono">192.168.x</code>)</span><span class="badge badge-bad">✕ 403</span></div>
+            <div class="gate-row"><span>Userinfo Smuggling (<code class="mono">user@host</code>) &amp; Non-HTTP Schemes</span><span class="badge badge-bad">✕ 400/403</span></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="stage-footer">
+        <div>
+          <strong style="font-size: 0.85rem;">Stage 2 Status: <span id="footerStatus-2">○ TODO — Register a public API above to verify</span></strong>
+          <div style="font-size: 0.76rem; color: var(--muted);">Next up: test live attack simulations against your gateway.</div>
+        </div>
+        <div class="btn-row">
+          <button class="btn btn-secondary" onclick="switchTab('playground')">← Back to Step 1</button>
+          <button class="btn btn-primary" onclick="switchTab('lab')">Move to Step 3: Security Lab →</button>
         </div>
       </div>
     </section>
-  </div>
+
+    <!-- ===================================================================== -->
+    <!-- STAGE 3: SECURITY LAB                                                 -->
+    <!-- ===================================================================== -->
+    <section id="tab-lab" class="tab-panel hidden">
+      <div class="split-2">
+        <div class="card">
+          <div class="card-title">Attack Simulation Console</div>
+          <p class="card-sub">Trigger safe security checks against the live gateway and inspect how each control responds.</p>
+
+          <div class="lab-grid">
+            <button class="lab-btn-card" onclick="runLabTest('missing-token')">
+              <strong>Missing Token</strong>
+              <span>Calls /api/data with no header → 401</span>
+            </button>
+            <button class="lab-btn-card" onclick="runLabTest('tampered-sig')">
+              <strong>Tampered HMAC</strong>
+              <span>Mutates last char of active token → 401</span>
+            </button>
+            <button class="lab-btn-card" onclick="runLabTest('rbac-admin')">
+              <strong>RBAC Escalation</strong>
+              <span>Calls /api/admin with user/guest token → 403</span>
+            </button>
+            <button class="lab-btn-card" onclick="runLabTest('query-token')">
+              <strong>Query-String Token</strong>
+              <span>Sends ?token= in URL instead of header → 401</span>
+            </button>
+            <button class="lab-btn-card" onclick="runLabTest('ssrf-loopback')">
+              <strong>SSRF Loopback Block</strong>
+              <span>Attempts registering http://127.0.0.1:8080/health</span>
+            </button>
+            <button class="lab-btn-card" onclick="runLabTest('guest-register')">
+              <strong>Guest Register Guard</strong>
+              <span>Attempts /apps/register with GUEST token → 403</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="inspector-head">
+            <div>
+              <div class="card-title">Defense Verdict</div>
+              <p class="card-sub" style="margin-bottom: 0;" id="labVerdictMeta">Select an attack simulation to run.</p>
+            </div>
+            <span id="labVerdictBadge" class="badge badge-accent">IDLE</span>
+          </div>
+          <pre id="labVerdictPre" style="min-height: 220px;">No simulation executed yet.</pre>
+        </div>
+      </div>
+
+      <div class="card band">
+        <div class="inspector-head">
+          <div>
+            <div class="card-title">5-Strike Auto-Ban Safety Meter</div>
+            <p class="card-sub" style="margin-bottom: 0;">Repeated auth/SSRF/rate-limit strikes auto-ban your IP after 5 strikes. Track session strikes below.</p>
+          </div>
+          <span id="strikeCounterLabel" class="mono" style="font-size: 0.85rem; color: var(--warn);">0 / 5 Strikes</span>
+        </div>
+        <div class="strike-segments" id="strikeSegments">
+          <div class="strike-seg"></div>
+          <div class="strike-seg"></div>
+          <div class="strike-seg"></div>
+          <div class="strike-seg"></div>
+          <div class="strike-seg"></div>
+        </div>
+      </div>
+
+      <div class="equal-2 band">
+        <div class="card">
+          <div class="card-title">Red-Team Suite Benchmark</div>
+          <p class="card-sub">Automated 5-persona audit results (<code class="mono">red_team.py</code>).</p>
+          <div class="gate-list">
+            <div class="gate-row"><span>H1 Infiltrator (Auth, HMAC, RBAC, Binding, Revoke)</span><span class="badge badge-ok">✓ 6/6</span></div>
+            <div class="gate-row"><span>H2 Tunnel Rat (SSRF, IP Obfuscation, Redirect Cap)</span><span class="badge badge-ok">✓ 8/8</span></div>
+            <div class="gate-row"><span>H3 Wrecker (1.2 MB OOM, Fuzz, Virtual Threads)</span><span class="badge badge-ok">✓ 3/3</span></div>
+            <div class="gate-row"><span>H4 Brute &amp; H5 Ghost (5-Strike Ban, XFF Spoof, POST)</span><span class="badge badge-ok">✓ 8/8</span></div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="card-title">Lab Run Log</div>
+          <p class="card-sub">Recent security checks executed in this browser session.</p>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Check</th>
+                  <th>HTTP</th>
+                  <th>Verdict</th>
+                </tr>
+              </thead>
+              <tbody id="labHistoryBody">
+                <tr><td colspan="3" style="color: var(--muted);">No lab runs yet.</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <div class="stage-footer">
+        <div>
+          <strong style="font-size: 0.85rem;">Stage 3 Status: <span id="footerStatus-3">○ TODO — Run any simulation above to verify</span></strong>
+          <div style="font-size: 0.76rem; color: var(--muted);">Tap ☰ anytime to jump to any stage or switch accounts.</div>
+        </div>
+        <div class="btn-row">
+          <button class="btn btn-secondary" onclick="switchTab('shield')">← Back to Step 2</button>
+          <button class="btn btn-primary" onclick="switchTab('playground')">Finish &amp; Return to Playground</button>
+        </div>
+      </div>
+    </section>
+  </main>
 
   <script>
-    let currentToken = "";
-    let expiresAt = 0;
-    let timerInterval = null;
-    let apps = [];
-    let selectedApp = null;
-    let activeTab = "js";
+    const STAGE_LABELS = {
+      playground: "1. API Playground",
+      shield: "2. Shield My App",
+      lab: "3. Security Lab"
+    };
 
-    function toggleContrast() {
-      document.body.classList.toggle("high-contrast");
-    }
+    const state = {
+      token: "",
+      role: "",
+      username: "",
+      expiresAt: 0,
+      apps: [],
+      selectedAppId: "",
+      activeTab: "playground",
+      responseMode: "body",
+      snippetLang: "curl",
+      lastResponse: null,
+      history: [],
+      labHistory: [],
+      strikes: 0,
+      authMode: "login",
+      steps: {
+        1: { status: "todo", detail: "Send a verified GET or POST request below." },
+        2: { status: "todo", detail: "Sign in and register an upstream URL to get a /proxy/ route." },
+        3: { status: "todo", detail: "Run any attack check and confirm the gateway blocks it." }
+      }
+    };
 
-    function escapeHtml(str) {
-      return String(str ?? "")
+    let countdownTimer = null;
+
+    function $(id) { return document.getElementById(id); }
+
+    function escapeHtml(s) {
+      return String(s ?? "")
         .replace(/&/g, "&amp;")
         .replace(/</g, "&lt;")
         .replace(/>/g, "&gt;")
         .replace(/"/g, "&quot;");
     }
 
-    function setStatus(id, msg, type) {
-      const el = document.getElementById(id);
+    function showAlert(id, msg, kind = "") {
+      const el = $(id);
+      if (!el) return;
       el.textContent = msg;
-      el.className = "status-line show " + (type || "");
+      el.className = "alert show " + kind;
     }
 
-    async function copyText(text, statusId) {
-      if (!text) {
-        setStatus(statusId, "Nothing to copy yet — generate a token first.", "bad");
-        return;
+    function hideAlert(id) {
+      const el = $(id);
+      if (el) el.className = "alert";
+    }
+
+    function toggleContrast() {
+      document.body.classList.toggle("high-contrast");
+      syncContrastLabel();
+    }
+
+    function syncContrastLabel() {
+      const on = document.body.classList.contains("high-contrast");
+      const badge = $("menuContrastBadge");
+      if (!badge) return;
+      badge.textContent = on ? "ON" : "OFF";
+      badge.className = "badge " + (on ? "badge-ok" : "badge-muted");
+    }
+
+    /* Unified 3-Line Menu Controls (Desktop Dropdown + Mobile Drawer) */
+    function toggleStageMenu(e) {
+      if (e) e.stopPropagation();
+      const dd = $("stageDropdown");
+      const backdrop = $("menuBackdrop");
+      const open = dd.classList.toggle("hidden") === false;
+      backdrop.classList.toggle("hidden", !open);
+      $("stageMenuBtn").setAttribute("aria-expanded", String(open));
+      syncGuideMenuLabel();
+      syncContrastLabel();
+    }
+
+    function closeStageMenu() {
+      const dd = $("stageDropdown");
+      const backdrop = $("menuBackdrop");
+      if (dd && !dd.classList.contains("hidden")) {
+        dd.classList.add("hidden");
+        backdrop?.classList.add("hidden");
+        $("stageMenuBtn").setAttribute("aria-expanded", "false");
       }
-      await navigator.clipboard.writeText(text);
-      setStatus(statusId, "Copied to clipboard.", "ok");
     }
 
-    async function issueUserToken() {
+    document.addEventListener("click", (e) => {
+      const wrap = $("stageMenuWrap");
+      if (wrap && !wrap.contains(e.target)) {
+        closeStageMenu();
+      }
+    });
+
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") closeStageMenu();
+    });
+
+    function selectStageFromMenu(tabName) {
+      switchTab(tabName);
+      closeStageMenu();
+    }
+
+    function syncGuideMenuLabel() {
+      const hidden = $("quickStartCard")?.classList.contains("hidden");
+      const el = $("menuGuideToggleText");
+      if (el) el.textContent = hidden ? "Show Quick Start Tracker" : "Hide Quick Start Tracker";
+    }
+
+    function dismissGuide() {
+      $("quickStartCard")?.classList.add("hidden");
+      try { localStorage.setItem("zt_hide_guide", "1"); } catch (_) {}
+      syncGuideMenuLabel();
+    }
+
+    function toggleGuideFromMenu() {
+      const card = $("quickStartCard");
+      if (!card) return;
+      const nowHidden = card.classList.toggle("hidden");
+      try {
+        if (nowHidden) localStorage.setItem("zt_hide_guide", "1");
+        else localStorage.removeItem("zt_hide_guide");
+      } catch (_) {}
+      syncGuideMenuLabel();
+      closeStageMenu();
+    }
+
+    try {
+      if (localStorage.getItem("zt_hide_guide") === "1") {
+        $("quickStartCard")?.classList.add("hidden");
+      }
+    } catch (_) {}
+
+    /* Auto-Verifying Stepper State */
+    function updateStepStatus(stepNum, status, detail) {
+      state.steps[stepNum] = { status, detail };
+      renderStepStatuses();
+    }
+
+    function resetStepStatuses() {
+      state.steps = {
+        1: { status: "todo", detail: "Send a verified GET or POST request below." },
+        2: { status: "todo", detail: "Sign in and register an upstream URL to get a /proxy/ route." },
+        3: { status: "todo", detail: "Run any attack check and confirm the gateway blocks it." }
+      };
+      renderStepStatuses();
+    }
+
+    function renderStepStatuses() {
+      let passedCount = 0;
+      const activeNum = state.activeTab === "playground" ? 1 : (state.activeTab === "shield" ? 2 : 3);
+
+      [1, 2, 3].forEach(num => {
+        const s = state.steps[num];
+        if (s.status === "ok") passedCount++;
+
+        const badgeClass = s.status === "ok" ? "badge-ok" : (s.status === "bad" ? "badge-bad" : "badge-muted");
+        const badgeText = s.status === "ok" ? "✓ PASS" : (s.status === "bad" ? "✕ FAIL" : "○ TODO");
+
+        const stepBadge = $("stepBadge-" + num);
+        const menuBadge = $("menu-badge-" + num);
+        const stepCard = $("stepCard-" + num);
+        const stepDetail = $("stepDetail-" + num);
+        const footerStatus = $("footerStatus-" + num);
+
+        if (stepBadge) {
+          stepBadge.className = "badge " + badgeClass;
+          stepBadge.textContent = badgeText;
+        }
+        if (menuBadge) {
+          menuBadge.className = "badge " + badgeClass;
+          menuBadge.textContent = badgeText;
+        }
+        if (stepDetail) stepDetail.textContent = s.detail;
+        if (footerStatus) footerStatus.textContent = `${badgeText} — ${s.detail}`;
+
+        if (stepCard) {
+          stepCard.className = "step-card";
+          if (num === activeNum) stepCard.classList.add("current");
+          if (s.status === "ok") stepCard.classList.add("step-ok");
+          if (s.status === "bad") stepCard.classList.add("step-bad");
+        }
+      });
+
+      const countEl = $("progressCountLabel");
+      if (countEl) countEl.textContent = `${passedCount} / 3`;
+    }
+
+    async function checkHealth() {
+      const pill = $("healthPill");
+      try {
+        const res = await fetch("/health");
+        const data = await res.json();
+        if (res.ok) {
+          pill.className = "health-pill up";
+          pill.innerHTML = `<span class="dot"></span> ${escapeHtml(data.status)}<span class="health-text-extra"> • ${escapeHtml(data.storage)}</span>`;
+        }
+      } catch (_) {
+        pill.className = "health-pill";
+        pill.innerHTML = `<span class="dot"></span> Offline`;
+      }
+    }
+
+    function setAuthMode(mode) {
+      state.authMode = mode;
+      $("authModeLogin").classList.toggle("active", mode === "login");
+      $("authModeSignup").classList.toggle("active", mode === "signup");
+      $("authSubmitBtn").textContent = mode === "login"
+        ? "Sign In & Open Workspace"
+        : "Create Account & Open Workspace";
+      hideAlert("authAlert");
+    }
+
+    function applySession(data) {
+      state.token = data.token || "";
+      state.role = data.role || "GUEST";
+      state.username = data.username || (state.role === "GUEST" ? "guest" : "user");
+      const ttl = Number(data.expiresInSeconds || 60);
+      state.expiresAt = Date.now() + (ttl * 1000);
+
+      document.body.classList.add("in-workspace");
+      $("entryView").classList.add("hidden");
+      $("workspaceView").classList.remove("hidden");
+      $("stageMenuWrap").classList.remove("hidden");
+      $("sessionBar").classList.remove("hidden");
+
+      const roleClass = "badge " + (state.role === "USER" ? "badge-ok" : "badge-accent");
+      $("sessionRoleBadge").textContent = state.role;
+      $("sessionRoleBadge").className = roleClass;
+      $("sessionUserLabel").textContent = state.username;
+      $("sessionTokenChip").textContent = state.token ? state.token.slice(0, 26) + "..." : "No token";
+
+      // Sync Account block inside the ☰ menu
+      $("menuAccountUser").textContent = state.username;
+      $("menuAccountRole").textContent = state.role;
+      $("menuAccountRole").className = roleClass;
+
+      if (state.role === "USER") {
+        $("refreshSessionBtn").textContent = "Re-Sign In";
+        $("menuSignInBtn").classList.add("hidden");
+      } else {
+        $("refreshSessionBtn").textContent = "New Guest Token";
+        $("menuSignInBtn").classList.remove("hidden");
+      }
+
+      updateGuestShieldUI();
+      startSessionCountdown();
+      renderCodeSnippet();
+      renderAppsDirectory();
+      renderStepStatuses();
+      syncGuideMenuLabel();
+      syncContrastLabel();
+    }
+
+    function signOutToEntry() {
+      state.token = "";
+      state.role = "";
+      state.username = "";
+      state.expiresAt = 0;
+      if (countdownTimer) clearInterval(countdownTimer);
+
+      closeStageMenu();
+      resetStepStatuses();
+      document.body.classList.remove("in-workspace");
+      $("workspaceView").classList.add("hidden");
+      $("stageMenuWrap").classList.add("hidden");
+      $("sessionBar").classList.add("hidden");
+      $("entryView").classList.remove("hidden");
+      setAuthMode("login");
+    }
+
+    function openAuthModal() {
+      signOutToEntry();
+      setAuthMode("login");
+      showAlert("authAlert", "Sign in or create an account to register and manage your own shielded APIs.", "warn");
+    }
+
+    function startSessionCountdown() {
+      if (countdownTimer) clearInterval(countdownTimer);
+      const update = () => {
+        const left = Math.max(0, Math.ceil((state.expiresAt - Date.now()) / 1000));
+        $("sessionTimerLabel").textContent = left > 0 ? `TTL: ${left}s` : "TTL: EXPIRED";
+        if (left === 0) {
+          clearInterval(countdownTimer);
+          if (state.role === "GUEST") {
+            continueAsGuest(true);
+          }
+        }
+      };
+      update();
+      countdownTimer = setInterval(update, 1000);
+    }
+
+    async function continueAsGuest(silent = false) {
       try {
         const res = await fetch("/token/issue");
         const data = await res.json();
-        currentToken = data.token;
-        expiresAt = Date.now() + (data.expiresInSeconds * 1000);
-        document.getElementById("tokenDisplay").textContent = currentToken;
-        document.getElementById("tokenRole").textContent = "Role: " + data.role;
-        setStatus("tokenStatus", "Signed USER token issued (valid for 60s).", "ok");
-        startTimer();
-        renderSnippet();
+        if (!res.ok) {
+          showAlert("guestAlert", `Blocked (HTTP ${res.status}): ${data.reason || "Error"}`, "bad");
+          return;
+        }
+        applySession(data);
+        await loadApps();
+        if (!silent) {
+          showAlert("globalAlert", "Guest sandbox active (60s token). You can call protected routes and run Security Lab checks.", "ok");
+        }
       } catch (e) {
-        setStatus("tokenStatus", "Failed to issue token: " + e.message, "bad");
+        showAlert("guestAlert", "Network error: " + e.message, "bad");
       }
     }
 
-    function startTimer() {
-      if (timerInterval) clearInterval(timerInterval);
-      const tick = () => {
-        const left = Math.max(0, Math.ceil((expiresAt - Date.now()) / 1000));
-        document.getElementById("tokenTimer").textContent = left > 0 ? `Expires in: ${left}s` : "Status: EXPIRED";
-        if (left === 0) clearInterval(timerInterval);
-      };
-      tick();
-      timerInterval = setInterval(tick, 1000);
+    async function refreshOrMintSession() {
+      if (state.role === "GUEST") {
+        await continueAsGuest(false);
+      } else {
+        openAuthModal();
+      }
+    }
+
+    async function submitAuthForm() {
+      const username = $("authUsername").value.trim();
+      const password = $("authPassword").value;
+      const endpoint = state.authMode === "login" ? "/auth/login" : "/auth/signup";
+
+      try {
+        const res = await fetch(endpoint, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ username, password })
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          showAlert("authAlert", `HTTP ${res.status}: ${data.reason || "Authentication failed"}`, "bad");
+          return;
+        }
+        $("authPassword").value = "";
+        applySession(data);
+        await loadApps();
+        showAlert("globalAlert", `Signed in as ${data.username} (${data.role} • ${data.expiresInSeconds}s token).`, "ok");
+      } catch (e) {
+        showAlert("authAlert", "Request failed: " + e.message, "bad");
+      }
+    }
+
+    async function copyCurrentToken() {
+      if (!state.token) {
+        showAlert("globalAlert", "No active token to copy.", "bad");
+        return;
+      }
+      await navigator.clipboard.writeText(state.token);
+      showAlert("globalAlert", "Active token copied to clipboard.", "ok");
+    }
+
+    function switchTab(tabName) {
+      state.activeTab = tabName;
+      $("activeStageLabel").textContent = STAGE_LABELS[tabName] || STAGE_LABELS.playground;
+      ["playground", "shield", "lab"].forEach(t => {
+        $("menu-" + t)?.classList.toggle("active", t === tabName);
+        $("tab-" + t)?.classList.toggle("hidden", t !== tabName);
+      });
+      if (tabName === "shield") {
+        updateGuestShieldUI();
+        updateRoutePreview();
+        renderAppsDirectory();
+      }
+      renderStepStatuses();
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    }
+
+    function updateGuestShieldUI() {
+      const isUser = state.role === "USER";
+      $("guestShieldNotice").classList.toggle("hidden", isUser);
+      $("registerAppBtn").disabled = !isUser;
     }
 
     async function loadApps() {
       try {
         const res = await fetch("/apps");
         const data = await res.json();
-        apps = data.apps || [];
-        if (!selectedApp || !apps.some(a => a.id === selectedApp.id)) {
-          selectedApp = apps[0] || null;
+        state.apps = data.apps || [];
+        if (!state.selectedAppId || !state.apps.some(a => a.id === state.selectedAppId)) {
+          state.selectedAppId = state.apps[0]?.id || "";
         }
-        renderApps();
-        renderSnippet();
-      } catch (e) {
-        document.getElementById("appList").textContent = "Failed to load endpoints.";
+        renderPlaygroundPicker();
+        renderAppsDirectory();
+        renderCodeSnippet();
+      } catch (_) {
+        $("playgroundAppPicker").textContent = "Failed to load endpoints.";
       }
     }
 
-    function renderApps() {
-      const container = document.getElementById("appList");
-      if (!apps.length) {
-        container.textContent = "No active apps available.";
+    function getSelectedApp() {
+      return state.apps.find(a => a.id === state.selectedAppId) || null;
+    }
+
+    function selectApp(id) {
+      state.selectedAppId = id;
+      renderPlaygroundPicker();
+      renderAppsDirectory();
+      renderCodeSnippet();
+    }
+
+    function renderPlaygroundPicker() {
+      const box = $("playgroundAppPicker");
+      if (!state.apps.length) {
+        box.textContent = "No active endpoints.";
         return;
       }
-      container.innerHTML = apps.map(app => {
-        const isActive = selectedApp && selectedApp.id === app.id;
-        const badgeClass = app.type === "COMPANY" ? "badge-company" : "badge-user";
-        const proxyUrl = `${window.location.origin}${app.proxyPath}`;
+      box.innerHTML = state.apps.map(app => {
+        const active = app.id === state.selectedAppId;
+        const badgeClass = app.type === "COMPANY" ? "badge-accent" : "badge-warn";
         return `
-          <div class="app-item ${isActive ? "active" : ""}" onclick="selectApp('${escapeHtml(app.id)}')">
-            <div>
-              <strong>${escapeHtml(app.name)}</strong>
-              <span class="badge ${badgeClass}" style="margin-left: 8px;">${escapeHtml(app.type)}</span>
-              <div class="app-meta">Shielded URL: <code>${escapeHtml(proxyUrl)}</code></div>
-              <div class="app-meta">Upstream: ${escapeHtml(app.targetUrl)}</div>
+          <div class="picker-item ${active ? "active" : ""}" onclick="selectApp('${escapeHtml(app.id)}')">
+            <div style="min-width: 0;">
+              <strong style="font-size: 0.85rem;">${escapeHtml(app.name)}</strong>
+              <div class="mono" style="font-size: 0.73rem; color: var(--muted); word-break: break-all;">${escapeHtml(app.proxyPath)}</div>
             </div>
-            <span class="badge badge-ok">ACTIVE</span>
+            <span class="badge ${badgeClass}">${escapeHtml(app.type)}</span>
           </div>
         `;
       }).join("");
     }
 
-    function selectApp(id) {
-      selectedApp = apps.find(a => a.id === id) || null;
-      renderApps();
-      renderSnippet();
+    function toggleBodyEditor() {
+      const method = $("pgMethod").value;
+      $("pgBodyWrap").classList.toggle("hidden", method !== "POST");
     }
 
-    async function registerApp() {
-      if (!currentToken) {
-        setStatus("registerStatus", "Generate a USER token first before registering an app.", "bad");
+    function setResponseMode(mode) {
+      state.responseMode = mode;
+      $("respModeBody").classList.toggle("active", mode === "body");
+      $("respModeHeaders").classList.toggle("active", mode === "headers");
+      renderLastResponse();
+    }
+
+    function renderLastResponse() {
+      if (!state.lastResponse) return;
+      const r = state.lastResponse;
+      if (state.responseMode === "headers") {
+        $("pgResponsePre").textContent = JSON.stringify(r.headers, null, 2);
+      } else {
+        $("pgResponsePre").textContent = r.formattedBody;
+      }
+    }
+
+    function updatePipelineGates(status, reason, isProxy) {
+      const banned = status === 403 && reason === "IP_BANNED";
+      const rateLimited = status === 429;
+      const authFailed = (status === 401 || (status === 403 && reason === "TOKEN_BINDING_MISMATCH"));
+      const ssrfOrSizeBlocked = status === 413 || (typeof reason === "string" && reason.startsWith("SSRF_"));
+
+      const gate = (label, stateKind, text) =>
+        `<div class="gate-row"><span>${label}</span><span class="badge ${stateKind}">${text}</span></div>`;
+
+      $("pipelineGates").innerHTML = [
+        gate("1. IP Ban Guard", banned ? "badge-bad" : "badge-ok", banned ? "✕ BANNED (403)" : "✓ PASS"),
+        gate("2. Rate Limiter", rateLimited ? "badge-bad" : "badge-ok", rateLimited ? "✕ THROTTLED (429)" : "✓ PASS"),
+        gate("3. HMAC & Binding Guard", authFailed ? "badge-bad" : "badge-ok", authFailed ? `✕ FAIL (${reason})` : "✓ PASS"),
+        gate("4. SSRF & Payload Guard", ssrfOrSizeBlocked ? "badge-bad" : "badge-ok",
+          !isProxy ? "N/A" : (ssrfOrSizeBlocked ? `✕ BLOCKED (${reason})` : "✓ PASS"))
+      ].join("");
+    }
+
+    async function executeRequest(method, url, extraHeaders = {}, bodyText = null, isProxy = false) {
+      toggleBodyEditor();
+      const headers = { ...extraHeaders };
+      if (state.token && !("Authorization" in headers)) {
+        headers["Authorization"] = "Bearer " + state.token;
+      }
+      if (method === "POST" && bodyText !== null && !("Content-Type" in headers)) {
+        headers["Content-Type"] = "application/json";
+      }
+
+      const t0 = performance.now();
+      const res = await fetch(url, {
+        method,
+        headers,
+        body: method === "POST" ? bodyText : undefined
+      });
+      const elapsed = Math.round(performance.now() - t0);
+      const gwLatency = res.headers.get("X-Gateway-Latency-Ms");
+      const rawText = await res.text();
+
+      let formattedBody = rawText;
+      let parsedReason = "";
+      try {
+        const parsed = JSON.parse(rawText);
+        formattedBody = JSON.stringify(parsed, null, 2);
+        parsedReason = parsed.reason || "";
+      } catch (_) {}
+
+      const respHeaders = {};
+      for (const [k, v] of res.headers.entries()) {
+        if (["content-type", "x-proxied-by", "x-gateway-latency-ms", "x-content-type-options", "x-frame-options", "referrer-policy"].includes(k)) {
+          respHeaders[k] = v;
+        }
+      }
+
+      state.lastResponse = {
+        status: res.status,
+        url,
+        latency: gwLatency ? `${gwLatency} ms` : `${elapsed} ms`,
+        formattedBody,
+        headers: respHeaders
+      };
+
+      $("pgMetaLine").textContent = `${method} ${url} • HTTP ${res.status} • ${state.lastResponse.latency}`;
+      renderLastResponse();
+      updatePipelineGates(res.status, parsedReason, isProxy);
+
+      const timeStr = new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+      state.history.unshift({
+        time: timeStr,
+        endpoint: `${method} ${url}`,
+        status: res.status,
+        latency: state.lastResponse.latency,
+        metaLine: $("pgMetaLine").textContent,
+        formattedBody,
+        headers: respHeaders
+      });
+      if (state.history.length > 8) state.history.pop();
+      renderHistory();
+
+      return { status: res.status, parsedReason, rawText };
+    }
+
+    async function sendPlaygroundRequest() {
+      const app = getSelectedApp();
+      if (!app) {
+        showAlert("pgAlert", "Select an endpoint first.", "bad");
+        updateStepStatus(1, "bad", "No endpoint selected.");
         return;
       }
-      const name = document.getElementById("appName").value.trim();
-      const targetUrl = document.getElementById("appUrl").value.trim();
+      const method = $("pgMethod").value;
+      const sub = $("pgSubPath").value.trim();
+      const url = `${app.proxyPath}${sub}`;
+      const body = method === "POST" ? $("pgJsonBody").value : null;
+
+      try {
+        const out = await executeRequest(method, url, {}, body, true);
+        if (out.status >= 200 && out.status < 300) {
+          showAlert("pgAlert", `HTTP ${out.status} ALLOWED via ${url}`, "ok");
+          updateStepStatus(1, "ok", `Verified ${method} ${url} (HTTP ${out.status}).`);
+        } else {
+          showAlert("pgAlert", `HTTP ${out.status} (${out.parsedReason || "BLOCKED"})`, "bad");
+          updateStepStatus(1, "bad", `Request blocked: HTTP ${out.status} (${out.parsedReason || "Check token/path"}).`);
+        }
+      } catch (e) {
+        showAlert("pgAlert", "Request failed: " + e.message, "bad");
+        updateStepStatus(1, "bad", "Network error while calling gateway.");
+      }
+    }
+
+    async function callDirectProtectedData() {
+      try {
+        const out = await executeRequest("GET", "/api/data", {}, null, false);
+        const ok = out.status === 200;
+        showAlert("pgAlert", `HTTP ${out.status} on /api/data (${out.parsedReason || "ALLOWED"})`, ok ? "ok" : "bad");
+        if (ok) {
+          updateStepStatus(1, "ok", "Verified GET /api/data (HTTP 200).");
+        } else {
+          updateStepStatus(1, "bad", `/api/data blocked: HTTP ${out.status} (${out.parsedReason || "Check token"}).`);
+        }
+      } catch (e) {
+        showAlert("pgAlert", "Request failed: " + e.message, "bad");
+        updateStepStatus(1, "bad", "Network error while calling /api/data.");
+      }
+    }
+
+    function renderHistory() {
+      const tbody = $("pgHistoryBody");
+      if (!state.history.length) {
+        tbody.innerHTML = `<tr><td colspan="4" style="color: var(--muted);">No requests recorded yet.</td></tr>`;
+        return;
+      }
+      tbody.innerHTML = state.history.map((item, idx) => {
+        const ok = item.status >= 200 && item.status < 300;
+        return `
+          <tr class="history-row" onclick="loadHistoryItem(${idx})">
+            <td class="mono">${escapeHtml(item.time)}</td>
+            <td class="mono">${escapeHtml(item.endpoint)}</td>
+            <td><span class="badge ${ok ? "badge-ok" : "badge-bad"}">${ok ? "✓ " : "✕ "}${item.status}</span></td>
+            <td class="mono">${escapeHtml(item.latency)}</td>
+          </tr>
+        `;
+      }).join("");
+    }
+
+    function loadHistoryItem(idx) {
+      const item = state.history[idx];
+      if (!item) return;
+      state.lastResponse = item;
+      $("pgMetaLine").textContent = item.metaLine;
+      renderLastResponse();
+      switchTab("playground");
+    }
+
+    function clearHistory() {
+      state.history = [];
+      renderHistory();
+    }
+
+    function setSnippetLang(lang) {
+      state.snippetLang = lang;
+      ["curl", "js", "py"].forEach(l => $("snip-" + l).classList.toggle("active", l === lang));
+      renderCodeSnippet();
+    }
+
+    function renderCodeSnippet() {
+      toggleBodyEditor();
+      const app = getSelectedApp();
+      const origin = window.location.origin;
+      const proxyPath = app ? app.proxyPath : "/proxy/company-posts";
+      const sub = $("pgSubPath") ? $("pgSubPath").value.trim() : "/1";
+      const method = $("pgMethod") ? $("pgMethod").value : "GET";
+      const fullUrl = `${origin}${proxyPath}${sub}`;
+      const tok = state.token || "YOUR_BEARER_TOKEN";
+
+      if (state.snippetLang === "curl") {
+        const dataFlag = method === "POST" ? ` \\\n  -H "Content-Type: application/json" \\\n  -d '{"title":"test"}'` : "";
+        $("codeSnippetPre").textContent = `curl -s -X ${method} "${fullUrl}" \\\n  -H "Authorization: Bearer ${tok}"${dataFlag}`;
+      } else if (state.snippetLang === "js") {
+        $("codeSnippetPre").textContent = `const res = await fetch("${fullUrl}", {\n  method: "${method}",\n  headers: { "Authorization": \`Bearer ${tok}\` }\n});\nconst data = await res.json();\nconsole.log(res.status, data);`;
+      } else {
+        $("codeSnippetPre").textContent = `import requests\n\nres = requests.${method.toLowerCase()}(\n    "${fullUrl}",\n    headers={"Authorization": f"Bearer {tok}"}\n)\nprint(res.status_code, res.json())`;
+      }
+    }
+
+    async function copySnippet() {
+      await navigator.clipboard.writeText($("codeSnippetPre").textContent);
+      showAlert("globalAlert", "Integration snippet copied.", "ok");
+    }
+
+    function fillSampleApp(name, url) {
+      $("regAppName").value = name;
+      $("regTargetUrl").value = url;
+      updateRoutePreview();
+    }
+
+    function updateRoutePreview() {
+      const rawName = ($("regAppName").value || "my-api").trim().toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "my-api";
+      const slug = rawName.slice(0, 16);
+      const target = ($("regTargetUrl").value || "https://example.com/api").trim();
+      $("routePreviewPre").textContent = `Proxy Route: ${window.location.origin}/proxy/${slug}-<id>\nUpstream:    ${target}`;
+    }
+
+    async function registerCustomApp() {
+      if (state.role !== "USER") {
+        showAlert("regAlert", "Sign in with a developer account first to register custom apps.", "warn");
+        updateStepStatus(2, "bad", "Guest mode cannot register apps — sign in first.");
+        return;
+      }
+      const name = $("regAppName").value.trim();
+      const targetUrl = $("regTargetUrl").value.trim();
+
       try {
         const res = await fetch("/apps/register", {
           method: "POST",
           headers: {
-            "Authorization": "Bearer " + currentToken,
+            "Authorization": "Bearer " + state.token,
             "Content-Type": "application/json"
           },
           body: JSON.stringify({ name, targetUrl })
         });
         const data = await res.json();
         if (!res.ok) {
-          setStatus("registerStatus", `Blocked (HTTP ${res.status}): ${data.reason || "Invalid request"}`, "bad");
+          showAlert("regAlert", `Blocked (HTTP ${res.status}): ${data.reason || "Invalid input"}`, "bad");
+          updateStepStatus(2, "bad", `Registration blocked: ${data.reason || "Invalid URL"}.`);
           return;
         }
-        setStatus("registerStatus", `Registered! Shielded URL: ${window.location.origin}${data.app.proxyPath}`, "ok");
-        document.getElementById("appName").value = "";
-        document.getElementById("appUrl").value = "";
+        showAlert("regAlert", `Registered ${data.app.proxyPath}`, "ok");
+        updateStepStatus(2, "ok", `Shielded ${data.app.name} at ${data.app.proxyPath}.`);
+        $("regAppName").value = "";
+        $("regTargetUrl").value = "";
+        updateRoutePreview();
         await loadApps();
         selectApp(data.app.id);
       } catch (e) {
-        setStatus("registerStatus", "Request error: " + e.message, "bad");
+        showAlert("regAlert", "Error: " + e.message, "bad");
+        updateStepStatus(2, "bad", "Network error while registering app.");
       }
     }
 
-    async function testSsrfBlock() {
-      document.getElementById("appName").value = "Localhost Attack Test";
-      document.getElementById("appUrl").value = "http://127.0.0.1:8080/health";
-      await registerApp();
+    async function deleteOwnedApp(id) {
+      try {
+        const res = await fetch("/apps/delete", {
+          method: "POST",
+          headers: {
+            "Authorization": "Bearer " + state.token,
+            "Content-Type": "application/json"
+          },
+          body: JSON.stringify({ id })
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          showAlert("globalAlert", `Delete blocked (HTTP ${res.status}): ${data.reason || "Not allowed"}`, "bad");
+          return;
+        }
+        showAlert("globalAlert", `Deleted app ${id}.`, "ok");
+        await loadApps();
+      } catch (e) {
+        showAlert("globalAlert", "Delete failed: " + e.message, "bad");
+      }
     }
 
-    async function callSelectedProxy() {
-      if (!selectedApp) {
-        setStatus("proxyStatus", "Select an API first.", "bad");
+    function renderAppsDirectory() {
+      const tbody = $("appsTableBody");
+      if (!state.apps.length) {
+        tbody.innerHTML = `<tr><td colspan="4" style="color: var(--muted);">No apps available.</td></tr>`;
         return;
       }
-      const sub = document.getElementById("subPath").value.trim();
-      const url = `${selectedApp.proxyPath}${sub}`;
-      const headers = currentToken ? { "Authorization": "Bearer " + currentToken } : {};
+
+      tbody.innerHTML = state.apps.map(app => {
+        const isOwner = state.role === "USER" && app.type === "USER" && app.owner
+          && app.owner.toLowerCase() === state.username.toLowerCase();
+        const ownerLabel = app.type === "COMPANY"
+          ? "COMPANY"
+          : (app.owner ? `USER • ${app.owner}` : "USER");
+
+        return `
+          <tr>
+            <td>
+              <strong>${escapeHtml(app.name)}</strong>
+              <div class="mono" style="font-size: 0.72rem; color: var(--muted); word-break: break-all;">${escapeHtml(app.targetUrl)}</div>
+            </td>
+            <td><span class="badge ${app.type === "COMPANY" ? "badge-accent" : "badge-warn"}">${escapeHtml(ownerLabel)}</span></td>
+            <td class="mono">${escapeHtml(app.proxyPath)}</td>
+            <td>
+              <div class="btn-row">
+                <button class="btn btn-secondary btn-sm" onclick="selectApp('${escapeHtml(app.id)}'); switchTab('playground');">Test</button>
+                ${isOwner ? `<button class="btn btn-danger btn-sm" onclick="deleteOwnedApp('${escapeHtml(app.id)}')">Delete</button>` : ""}
+              </div>
+            </td>
+          </tr>
+        `;
+      }).join("");
+    }
+
+    function updateStrikeMeter(inc = 0) {
+      state.strikes = Math.min(5, state.strikes + inc);
+      $("strikeCounterLabel").textContent = `${state.strikes} / 5 Strikes`;
+      const segs = $("strikeSegments").children;
+      for (let i = 0; i < segs.length; i++) {
+        segs[i].className = "strike-seg";
+        if (i < state.strikes) {
+          segs[i].classList.add(state.strikes >= 5 ? "banned" : "filled");
+        }
+      }
+    }
+
+    async function runLabTest(kind) {
+      let label = kind;
+      let res;
+      let bodyText = "";
+      let status = 0;
+      let strikeDelta = 0;
 
       try {
-        const res = await fetch(url, { headers });
-        const latency = res.headers.get("X-Gateway-Latency-Ms");
-        const text = await res.text();
-        let formatted = text;
-        try { formatted = JSON.stringify(JSON.parse(text), null, 2); } catch (_) {}
-
-        document.getElementById("proxyOutput").textContent = formatted;
-        const latLabel = latency ? ` | Upstream Latency: ${latency} ms` : "";
-        if (res.ok) {
-          setStatus("proxyStatus", `HTTP ${res.status} ALLOWED via ${url}${latLabel}`, "ok");
-        } else {
-          setStatus("proxyStatus", `HTTP ${res.status} BLOCKED on ${url}${latLabel}`, "bad");
+        if (kind === "missing-token") {
+          label = "Missing Token (/api/data)";
+          res = await fetch("/api/data");
+          status = res.status;
+          bodyText = await res.text();
+        } else if (kind === "tampered-sig") {
+          label = "Tampered HMAC Signature";
+          const base = state.token || "eyJ0ZXN0Ig.aW52YWxpZA";
+          const forged = base.slice(0, -1) + (base.slice(-1) === "X" ? "Y" : "X");
+          res = await fetch("/api/data", { headers: { "Authorization": "Bearer " + forged } });
+          status = res.status;
+          bodyText = await res.text();
+          strikeDelta = 1;
+        } else if (kind === "rbac-admin") {
+          label = "RBAC Escalation (/api/admin)";
+          res = await fetch("/api/admin", { headers: state.token ? { "Authorization": "Bearer " + state.token } : {} });
+          status = res.status;
+          bodyText = await res.text();
+        } else if (kind === "query-token") {
+          label = "Query-String Token (?token=)";
+          res = await fetch("/api/data?token=" + encodeURIComponent(state.token || "abc"));
+          status = res.status;
+          bodyText = await res.text();
+        } else if (kind === "ssrf-loopback") {
+          label = "SSRF Loopback Block (127.0.0.1)";
+          res = await fetch("/apps/register", {
+            method: "POST",
+            headers: {
+              "Authorization": "Bearer " + state.token,
+              "Content-Type": "application/json"
+            },
+            body: JSON.stringify({ name: "LoopbackProbe", targetUrl: "http://127.0.0.1:8080/health" })
+          });
+          status = res.status;
+          bodyText = await res.text();
+          strikeDelta = 1;
+        } else if (kind === "guest-register") {
+          label = "Guest Register Guard";
+          res = await fetch("/apps/register", {
+            method: "POST",
+            headers: {
+              "Authorization": "Bearer " + state.token,
+              "Content-Type": "application/json"
+            },
+            body: JSON.stringify({ name: "GuestApp", targetUrl: "https://jsonplaceholder.typicode.com/posts" })
+          });
+          status = res.status;
+          bodyText = await res.text();
         }
+
+        let formatted = bodyText;
+        try { formatted = JSON.stringify(JSON.parse(bodyText), null, 2); } catch (_) {}
+
+        const secHeaders = {
+          "x-content-type-options": res.headers.get("x-content-type-options"),
+          "x-frame-options": res.headers.get("x-frame-options"),
+          "referrer-policy": res.headers.get("referrer-policy")
+        };
+
+        const blocked = status === 401 || status === 403 || status === 413;
+        $("labVerdictBadge").textContent = blocked ? `✓ DEFENDED (${status})` : `✕ CHECK (${status})`;
+        $("labVerdictBadge").className = "badge " + (blocked ? "badge-ok" : "badge-bad");
+        $("labVerdictMeta").textContent = `${label} • HTTP ${status}`;
+        $("labVerdictPre").textContent = `Response Body:\n${formatted}\n\nSecurity Headers:\n${JSON.stringify(secHeaders, null, 2)}`;
+
+        if (blocked) {
+          updateStepStatus(3, "ok", `Defended "${label}" with HTTP ${status}.`);
+        } else {
+          updateStepStatus(3, "bad", `"${label}" returned HTTP ${status} instead of blocking.`);
+        }
+
+        if (strikeDelta > 0) updateStrikeMeter(strikeDelta);
+
+        state.labHistory.unshift({ label, status, blocked });
+        if (state.labHistory.length > 8) state.labHistory.pop();
+        $("labHistoryBody").innerHTML = state.labHistory.map(h =>
+          `<tr><td>${escapeHtml(h.label)}</td><td class="mono">${h.status}</td><td><span class="badge ${h.blocked ? "badge-ok" : "badge-bad"}">${h.blocked ? "✓ DEFENDED" : "✕ CHECK"}</span></td></tr>`
+        ).join("");
       } catch (e) {
-        setStatus("proxyStatus", "Network error: " + e.message, "bad");
+        $("labVerdictPre").textContent = "Simulation error: " + e.message;
+        updateStepStatus(3, "bad", "Simulation error: " + e.message);
       }
     }
 
-    async function testUnauthorizedAdmin() {
-      const headers = currentToken ? { "Authorization": "Bearer " + currentToken } : {};
-      const res = await fetch("/api/admin", { headers });
-      const data = await res.json();
-      document.getElementById("proxyOutput").textContent = JSON.stringify(data, null, 2);
-      setStatus("proxyStatus", `HTTP ${res.status} BLOCKED (${data.reason}) — USER tokens cannot reach /api/admin.`, "bad");
-    }
-
-    function setTab(tab) {
-      activeTab = tab;
-      ["js", "py", "curl"].forEach(t => {
-        document.getElementById("tab-" + t).classList.toggle("active", t === tab);
-      });
-      renderSnippet();
-    }
-
-    function renderSnippet() {
-      const origin = window.location.origin;
-      const path = selectedApp ? selectedApp.proxyPath : "/proxy/company-posts";
-      const sub = document.getElementById("subPath").value.trim();
-      const fullUrl = `${origin}${path}${sub}`;
-      const tok = currentToken || "YOUR_USER_TOKEN_HERE";
-
-      let code = "";
-      if (activeTab === "js") {
-        code = `// 1. Get a fresh USER token (or reuse one valid for 60s)
-const { token } = await fetch("${origin}/token/issue").then(r => r.json());
-
-// 2. Call your shielded endpoint through the Zero-Trust Gateway
-const res = await fetch("${fullUrl}", {
-  headers: { "Authorization": \`Bearer \${token}\` }
-});
-const data = await res.json();
-console.log(data);`;
-      } else if (activeTab === "py") {
-        code = `import requests
-
-# 1. Mint a short-lived USER token
-token = requests.get("${origin}/token/issue").json()["token"]
-
-# 2. Call the shielded Reverse Proxy endpoint
-res = requests.get(
-    "${fullUrl}",
-    headers={"Authorization": f"Bearer {token}"}
-)
-print(res.status_code, res.json())`;
-      } else {
-        code = `curl -s "${fullUrl}" \\
-  -H "Authorization: Bearer ${tok}"`;
-      }
-
-      document.getElementById("codeSnippet").textContent = code;
-    }
-
-    async function copySnippet() {
-      const code = document.getElementById("codeSnippet").textContent;
-      await navigator.clipboard.writeText(code);
-      setStatus("proxyStatus", "Integration code copied to clipboard.", "ok");
-    }
-
-    loadApps();
+    checkHealth();
+    updateRoutePreview();
+    renderCodeSnippet();
+    renderStepStatuses();
+    syncContrastLabel();
   </script>
 </body>
 </html>

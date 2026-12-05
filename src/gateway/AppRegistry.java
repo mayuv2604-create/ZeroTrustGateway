@@ -27,13 +27,15 @@ public class AppRegistry {
         public final String name;
         public final String targetUrl;
         public final String type; // COMPANY or USER
+        public final String ownerUsername;
         public boolean enabled;
 
-        public AppEntry(String id, String name, String targetUrl, String type, boolean enabled) {
+        public AppEntry(String id, String name, String targetUrl, String type, String ownerUsername, boolean enabled) {
             this.id = id;
             this.name = name;
             this.targetUrl = targetUrl;
             this.type = type;
+            this.ownerUsername = ownerUsername;
             this.enabled = enabled;
         }
     }
@@ -74,6 +76,7 @@ public class AppRegistry {
                 "Company Feed API",
                 "https://jsonplaceholder.typicode.com/posts",
                 "COMPANY",
+                null,
                 true
         ));
         apps.put("company-users", new AppEntry(
@@ -81,6 +84,7 @@ public class AppRegistry {
                 "Company Directory API",
                 "https://jsonplaceholder.typicode.com/users",
                 "COMPANY",
+                null,
                 true
         ));
     }
@@ -90,7 +94,7 @@ public class AppRegistry {
         return apps.get(id);
     }
 
-    public synchronized RegisterResult registerApp(String name, String targetUrl) {
+    public synchronized RegisterResult registerApp(String name, String targetUrl, String ownerUsername) {
         if (name == null || name.isBlank()) {
             return new RegisterResult(false, null, "MISSING_APP_NAME");
         }
@@ -112,7 +116,8 @@ public class AppRegistry {
         String suffix = UUID.randomUUID().toString().substring(0, 4);
         String id = slug + "-" + suffix;
 
-        AppEntry entry = new AppEntry(id, cleanName, cleanUrl, "USER", true);
+        String cleanOwner = (ownerUsername == null || ownerUsername.isBlank()) ? null : sanitizeField(ownerUsername.trim());
+        AppEntry entry = new AppEntry(id, cleanName, cleanUrl, "USER", cleanOwner, true);
         apps.put(id, entry);
 
         if (useDatabase()) {
@@ -151,6 +156,18 @@ public class AppRegistry {
         return true;
     }
 
+    public synchronized boolean deleteAppByOwner(String id, String requesterUsername) {
+        AppEntry entry = apps.get(id);
+        if (entry == null || !"USER".equals(entry.type)) {
+            return false;
+        }
+        if (requesterUsername == null || entry.ownerUsername == null
+                || !entry.ownerUsername.equalsIgnoreCase(requesterUsername.trim())) {
+            return false;
+        }
+        return deleteApp(id);
+    }
+
     public synchronized String toJson(boolean includeDisabled) {
         List<String> items = new ArrayList<>();
         for (AppEntry app : apps.values()) {
@@ -161,12 +178,14 @@ public class AppRegistry {
     }
 
     public String entryToJson(AppEntry app) {
+        String owner = app.ownerUsername == null ? "" : app.ownerUsername;
         return String.format(
-                "{\"id\":\"%s\",\"name\":\"%s\",\"targetUrl\":\"%s\",\"type\":\"%s\",\"enabled\":%s,\"proxyPath\":\"/proxy/%s\"}",
+                "{\"id\":\"%s\",\"name\":\"%s\",\"targetUrl\":\"%s\",\"type\":\"%s\",\"owner\":\"%s\",\"enabled\":%s,\"proxyPath\":\"/proxy/%s\"}",
                 escape(app.id),
                 escape(app.name),
                 escape(app.targetUrl),
                 escape(app.type),
+                escape(owner),
                 app.enabled,
                 escape(app.id)
         );
@@ -174,11 +193,11 @@ public class AppRegistry {
 
     private void syncDefaultsAndLoadFromDatabase() {
         String insertDefaultSql = """
-                INSERT INTO apps (id, name, target_url, type, enabled)
-                VALUES (?, ?, ?, ?, ?)
+                INSERT INTO apps (id, name, target_url, type, owner_username, enabled)
+                VALUES (?, ?, ?, ?, ?, ?)
                 ON CONFLICT (id) DO NOTHING
                 """;
-        String selectAllSql = "SELECT id, name, target_url, type, enabled FROM apps ORDER BY created_at ASC, id ASC";
+        String selectAllSql = "SELECT id, name, target_url, type, owner_username, enabled FROM apps ORDER BY created_at ASC, id ASC";
 
         try (Connection conn = db.getConnection()) {
             try (PreparedStatement ps = conn.prepareStatement(insertDefaultSql)) {
@@ -187,7 +206,8 @@ public class AppRegistry {
                     ps.setString(2, def.name);
                     ps.setString(3, def.targetUrl);
                     ps.setString(4, def.type);
-                    ps.setBoolean(5, def.enabled);
+                    ps.setString(5, def.ownerUsername);
+                    ps.setBoolean(6, def.enabled);
                     ps.executeUpdate();
                 }
             }
@@ -201,6 +221,7 @@ public class AppRegistry {
                             rs.getString("name"),
                             rs.getString("target_url"),
                             rs.getString("type"),
+                            rs.getString("owner_username"),
                             rs.getBoolean("enabled")
                     );
                     loaded.put(entry.id, entry);
@@ -216,13 +237,14 @@ public class AppRegistry {
     }
 
     private void insertAppInDatabase(AppEntry app) {
-        String sql = "INSERT INTO apps (id, name, target_url, type, enabled) VALUES (?, ?, ?, ?, ?)";
+        String sql = "INSERT INTO apps (id, name, target_url, type, owner_username, enabled) VALUES (?, ?, ?, ?, ?, ?)";
         try (Connection conn = db.getConnection(); PreparedStatement ps = conn.prepareStatement(sql)) {
             ps.setString(1, app.id);
             ps.setString(2, app.name);
             ps.setString(3, app.targetUrl);
             ps.setString(4, app.type);
-            ps.setBoolean(5, app.enabled);
+            ps.setString(5, app.ownerUsername);
+            ps.setBoolean(6, app.enabled);
             ps.executeUpdate();
         } catch (SQLException e) {
             System.err.println("Warning: Failed to save app to Neon DB: " + e.getMessage());
@@ -259,7 +281,12 @@ public class AppRegistry {
                 if (trimmed.isEmpty()) continue;
                 String[] parts = trimmed.split("\\|", -1);
                 if (parts.length < 5) continue;
-                apps.put(parts[0], new AppEntry(parts[0], parts[1], parts[2], parts[3], Boolean.parseBoolean(parts[4])));
+                if (parts.length >= 6) {
+                    String owner = parts[4].isBlank() ? null : parts[4];
+                    apps.put(parts[0], new AppEntry(parts[0], parts[1], parts[2], parts[3], owner, Boolean.parseBoolean(parts[5])));
+                } else {
+                    apps.put(parts[0], new AppEntry(parts[0], parts[1], parts[2], parts[3], null, Boolean.parseBoolean(parts[4])));
+                }
             }
         } catch (IOException e) {
             System.err.println("Warning: Failed to load apps.db: " + e.getMessage());
@@ -273,6 +300,7 @@ public class AppRegistry {
               .append(sanitizeField(app.name)).append("|")
               .append(sanitizeField(app.targetUrl)).append("|")
               .append(app.type).append("|")
+              .append(app.ownerUsername == null ? "" : sanitizeField(app.ownerUsername)).append("|")
               .append(app.enabled).append(System.lineSeparator());
         }
         try {

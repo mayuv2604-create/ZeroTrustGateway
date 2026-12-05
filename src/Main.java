@@ -1,3 +1,4 @@
+import auth.UserStore;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
 import db.DatabaseManager;
@@ -30,6 +31,7 @@ public class Main {
         int port = (portEnv != null && !portEnv.isBlank()) ? Integer.parseInt(portEnv) : 8080;
 
         DatabaseManager db = new DatabaseManager();
+        UserStore userStore = new UserStore(db);
         TokenVault vault = new TokenVault();
         GatewayGuard guard = new GatewayGuard(vault);
         TelemetryLogger telemetry = new TelemetryLogger(db);
@@ -58,14 +60,102 @@ public class Main {
             sendJson(exchange, 200, "{\"status\": \"UP\", \"service\": \"Zero-Trust API Gateway\", \"storage\": \"" + storage + "\"}", true);
         });
 
-        // Public Token Minting: Strictly USER role only
+        // Guest Sandbox Token Minting: Strictly GUEST role (60s TTL)
         server.createContext("/token/issue", exchange -> {
             if (handleCorsPreflight(exchange, true)) return;
             String clientIp = getClientIp(exchange);
             if (blockIfBanned(exchange, "/token/issue", clientIp, threatDetector, telemetry, true)) return;
 
-            String token = vault.issueToken(60, "USER");
-            sendJson(exchange, 200, "{\"token\": \"" + token + "\", \"role\": \"USER\", \"expiresInSeconds\": 60}", true);
+            String token = vault.issueToken(60, "GUEST");
+            sendJson(exchange, 200, "{\"token\": \"" + token + "\", \"role\": \"GUEST\", \"username\": \"guest\", \"expiresInSeconds\": 60}", true);
+        });
+
+        // Developer Sign Up: POST JSON {username, password} -> issues 15m USER token
+        server.createContext("/auth/signup", exchange -> {
+            if (handleCorsPreflight(exchange, true)) return;
+
+            if (!"POST".equalsIgnoreCase(exchange.getRequestMethod())) {
+                sendJson(exchange, 405, "{\"status\": \"BLOCKED\", \"reason\": \"METHOD_NOT_ALLOWED\"}", true);
+                return;
+            }
+
+            String clientIp = getClientIp(exchange);
+            if (blockIfBanned(exchange, "/auth/signup", clientIp, threatDetector, telemetry, true)) return;
+
+            if (!rateLimiter.isAllowed(clientIp)) {
+                telemetry.record("/auth/signup", "BLOCKED", "RATE_LIMIT_EXCEEDED");
+                handleStrike(threatDetector, telemetry, "/auth/signup", clientIp, "RATE_LIMIT_EXCEEDED");
+                sendJson(exchange, 429, "{\"status\": \"BLOCKED\", \"reason\": \"RATE_LIMIT_EXCEEDED\"}", true);
+                return;
+            }
+
+            byte[] rawBody = readBodyLimited(exchange, MAX_REQUEST_BODY_BYTES);
+            if (rawBody == null) {
+                telemetry.record("/auth/signup", "BLOCKED", "PAYLOAD_TOO_LARGE");
+                handleStrike(threatDetector, telemetry, "/auth/signup", clientIp, "PAYLOAD_TOO_LARGE");
+                sendJson(exchange, 413, "{\"status\": \"BLOCKED\", \"reason\": \"PAYLOAD_TOO_LARGE\"}", true);
+                return;
+            }
+
+            String body = new String(rawBody, StandardCharsets.UTF_8);
+            String username = extractJsonField(body, "username");
+            String password = extractJsonField(body, "password");
+
+            UserStore.AuthResult res = userStore.signup(username, password);
+            if (!res.success) {
+                telemetry.record("/auth/signup", "BLOCKED", res.errorReason);
+                int status = "USERNAME_TAKEN".equals(res.errorReason) ? 409 : 400;
+                sendJson(exchange, status, "{\"status\": \"BLOCKED\", \"reason\": \"" + res.errorReason + "\"}", true);
+                return;
+            }
+
+            String token = vault.issueUserToken(900, res.role, res.username);
+            telemetry.record("/auth/signup", "ALLOWED", "USER_SIGNED_UP:" + res.username);
+            sendJson(exchange, 201, "{\"token\": \"" + token + "\", \"role\": \"" + res.role + "\", \"username\": \"" + escapeJson(res.username) + "\", \"expiresInSeconds\": 900}", true);
+        });
+
+        // Developer Sign In: POST JSON {username, password} -> issues 15m USER token
+        server.createContext("/auth/login", exchange -> {
+            if (handleCorsPreflight(exchange, true)) return;
+
+            if (!"POST".equalsIgnoreCase(exchange.getRequestMethod())) {
+                sendJson(exchange, 405, "{\"status\": \"BLOCKED\", \"reason\": \"METHOD_NOT_ALLOWED\"}", true);
+                return;
+            }
+
+            String clientIp = getClientIp(exchange);
+            if (blockIfBanned(exchange, "/auth/login", clientIp, threatDetector, telemetry, true)) return;
+
+            if (!rateLimiter.isAllowed(clientIp)) {
+                telemetry.record("/auth/login", "BLOCKED", "RATE_LIMIT_EXCEEDED");
+                handleStrike(threatDetector, telemetry, "/auth/login", clientIp, "RATE_LIMIT_EXCEEDED");
+                sendJson(exchange, 429, "{\"status\": \"BLOCKED\", \"reason\": \"RATE_LIMIT_EXCEEDED\"}", true);
+                return;
+            }
+
+            byte[] rawBody = readBodyLimited(exchange, MAX_REQUEST_BODY_BYTES);
+            if (rawBody == null) {
+                telemetry.record("/auth/login", "BLOCKED", "PAYLOAD_TOO_LARGE");
+                handleStrike(threatDetector, telemetry, "/auth/login", clientIp, "PAYLOAD_TOO_LARGE");
+                sendJson(exchange, 413, "{\"status\": \"BLOCKED\", \"reason\": \"PAYLOAD_TOO_LARGE\"}", true);
+                return;
+            }
+
+            String body = new String(rawBody, StandardCharsets.UTF_8);
+            String username = extractJsonField(body, "username");
+            String password = extractJsonField(body, "password");
+
+            UserStore.AuthResult res = userStore.login(username, password);
+            if (!res.success) {
+                telemetry.record("/auth/login", "BLOCKED", res.errorReason);
+                handleStrike(threatDetector, telemetry, "/auth/login", clientIp, res.errorReason);
+                sendJson(exchange, 401, "{\"status\": \"BLOCKED\", \"reason\": \"" + res.errorReason + "\"}", true);
+                return;
+            }
+
+            String token = vault.issueUserToken(900, res.role, res.username);
+            telemetry.record("/auth/login", "ALLOWED", "USER_LOGIN:" + res.username);
+            sendJson(exchange, 200, "{\"token\": \"" + token + "\", \"role\": \"" + res.role + "\", \"username\": \"" + escapeJson(res.username) + "\", \"expiresInSeconds\": 900}", true);
         });
 
         // Private Admin Login: Requires POST + X-Admin-Key header
@@ -96,7 +186,7 @@ public class Main {
             }
 
             String bindingHash = guard.getClientBindingHash(exchange);
-            String adminToken = vault.issueBoundToken(300, "ADMIN", bindingHash, System.currentTimeMillis());
+            String adminToken = vault.issueBoundToken(300, "ADMIN", bindingHash, System.currentTimeMillis(), "admin");
             long absoluteMaxSeconds = TokenVault.ADMIN_ABSOLUTE_MAX_MS / 1000L;
             telemetry.record("/admin/login", "ALLOWED", "ADMIN_LOGIN_SUCCESS");
             sendJson(exchange, 200, "{\"token\": \"" + adminToken + "\", \"role\": \"ADMIN\", \"expiresInSeconds\": 300, \"absoluteRemainingSeconds\": " + absoluteMaxSeconds + "}", false);
@@ -136,7 +226,7 @@ public class Main {
             sendJson(exchange, 200, appRegistry.toJson(false), true);
         });
 
-        // Register a User App ("Shield My App"): Requires valid USER/ADMIN token
+        // Register a User App ("Shield My App"): Requires signed-in USER or ADMIN role (GUEST blocked)
         server.createContext("/apps/register", exchange -> {
             if (handleCorsPreflight(exchange, true)) return;
 
@@ -155,12 +245,20 @@ public class Main {
                 return;
             }
 
-            GatewayGuard.Decision decision = guard.checkRequest(exchange, "USER");
+            GatewayGuard.Decision decision = guard.checkRequest(exchange, "GUEST");
             if (!decision.allowed) {
                 telemetry.record("/apps/register", decision.status, decision.reason);
                 handleStrike(threatDetector, telemetry, "/apps/register", clientIp, decision.reason);
                 sendJson(exchange, decision.statusCode,
                         "{\"status\": \"" + decision.status + "\", \"reason\": \"" + decision.reason + "\"}", true);
+                return;
+            }
+
+            String token = guard.extractToken(exchange);
+            String role = vault.getRole(token);
+            if ("GUEST".equalsIgnoreCase(role)) {
+                telemetry.record("/apps/register", "BLOCKED", "GUEST_REGISTRATION_FORBIDDEN");
+                sendJson(exchange, 403, "{\"status\": \"BLOCKED\", \"reason\": \"SIGN_IN_REQUIRED_TO_REGISTER\"}", true);
                 return;
             }
 
@@ -179,7 +277,8 @@ public class Main {
             String targetUrl = extractJsonField(body, "targetUrl");
             if (targetUrl == null) targetUrl = extractQueryParam(query, "targetUrl");
 
-            AppRegistry.RegisterResult result = appRegistry.registerApp(name, targetUrl);
+            String ownerUsername = vault.getSubject(token);
+            AppRegistry.RegisterResult result = appRegistry.registerApp(name, targetUrl, ownerUsername);
             if (!result.success) {
                 telemetry.record("/apps/register", "BLOCKED", result.error);
                 handleStrike(threatDetector, telemetry, "/apps/register", clientIp, result.error);
@@ -190,6 +289,55 @@ public class Main {
 
             telemetry.record("/apps/register", "ALLOWED", "REGISTERED:" + result.app.id);
             sendJson(exchange, 201, "{\"status\": \"REGISTERED\", \"app\": " + appRegistry.entryToJson(result.app) + "}", true);
+        });
+
+        // Owner App Delete: POST + signed-in USER token matching app owner
+        server.createContext("/apps/delete", exchange -> {
+            if (handleCorsPreflight(exchange, true)) return;
+
+            if (!"POST".equalsIgnoreCase(exchange.getRequestMethod())) {
+                sendJson(exchange, 405, "{\"status\": \"BLOCKED\", \"reason\": \"METHOD_NOT_ALLOWED\"}", true);
+                return;
+            }
+
+            String clientIp = getClientIp(exchange);
+            if (blockIfBanned(exchange, "/apps/delete", clientIp, threatDetector, telemetry, true)) return;
+
+            GatewayGuard.Decision decision = guard.checkRequest(exchange, "GUEST");
+            if (!decision.allowed) {
+                telemetry.record("/apps/delete", decision.status, decision.reason);
+                handleStrike(threatDetector, telemetry, "/apps/delete", clientIp, decision.reason);
+                sendJson(exchange, decision.statusCode,
+                        "{\"status\": \"" + decision.status + "\", \"reason\": \"" + decision.reason + "\"}", true);
+                return;
+            }
+
+            String token = guard.extractToken(exchange);
+            String role = vault.getRole(token);
+            String username = vault.getSubject(token);
+            if ("GUEST".equalsIgnoreCase(role) || username == null || username.isBlank()) {
+                telemetry.record("/apps/delete", "BLOCKED", "NOT_APP_OWNER");
+                sendJson(exchange, 403, "{\"status\": \"BLOCKED\", \"reason\": \"NOT_APP_OWNER\"}", true);
+                return;
+            }
+
+            String id = extractQueryParam(exchange.getRequestURI().getRawQuery(), "id");
+            if (id == null || id.isBlank()) {
+                byte[] rawBody = readBodyLimited(exchange, MAX_REQUEST_BODY_BYTES);
+                if (rawBody != null) {
+                    id = extractJsonField(new String(rawBody, StandardCharsets.UTF_8), "id");
+                }
+            }
+
+            boolean deleted = appRegistry.deleteAppByOwner(id, username);
+            if (!deleted) {
+                telemetry.record("/apps/delete", "BLOCKED", "FORBIDDEN_OR_NOT_FOUND");
+                sendJson(exchange, 403, "{\"status\": \"BLOCKED\", \"reason\": \"NOT_APP_OWNER_OR_NOT_FOUND\"}", true);
+                return;
+            }
+
+            telemetry.record("/apps/delete", "ALLOWED", "OWNER_DELETED:" + id + " by " + username);
+            sendJson(exchange, 200, "{\"status\": \"DELETED\", \"id\": \"" + escapeJson(id) + "\"}", true);
         });
 
         // Admin App Management (GET list, POST toggle/delete)
@@ -233,9 +381,8 @@ public class Main {
                     sendJson(exchange, 400, "{\"error\": \"CANNOT_DELETE_OR_NOT_FOUND\"}", false);
                     return;
                 }
-                String safeId = id == null ? "" : id.replace("\\", "\\\\").replace("\"", "\\\"");
                 telemetry.record("/admin/apps/delete", "ALLOWED", "DELETED:" + id);
-                sendJson(exchange, 200, "{\"status\": \"DELETED\", \"id\": \"" + safeId + "\"}", false);
+                sendJson(exchange, 200, "{\"status\": \"DELETED\", \"id\": \"" + escapeJson(id) + "\"}", false);
             } else {
                 sendJson(exchange, 200, appRegistry.toJson(true), false);
             }
@@ -300,16 +447,15 @@ public class Main {
             }
 
             boolean unbanned = threatDetector.unban(ip);
-            String safeIp = ip.replace("\\", "\\\\").replace("\"", "\\\"");
             if (unbanned) {
                 telemetry.record("/admin/unban", "ALLOWED", "IP_UNBANNED:" + ip);
-                sendJson(exchange, 200, "{\"unbanned\": true, \"ip\": \"" + safeIp + "\"}", false);
+                sendJson(exchange, 200, "{\"unbanned\": true, \"ip\": \"" + escapeJson(ip) + "\"}", false);
             } else {
                 sendJson(exchange, 404, "{\"unbanned\": false, \"error\": \"IP_NOT_FOUND\"}", false);
             }
         });
 
-        // Real Reverse Proxy: /proxy/<appId>[/sub/path]
+        // Real Reverse Proxy: /proxy/<appId>[/sub/path] (GUEST, USER, or ADMIN allowed)
         server.createContext("/proxy/", exchange -> {
             if (handleCorsPreflight(exchange, true)) return;
 
@@ -325,7 +471,7 @@ public class Main {
                 return;
             }
 
-            GatewayGuard.Decision decision = guard.checkRequest(exchange, "USER");
+            GatewayGuard.Decision decision = guard.checkRequest(exchange, "GUEST");
             if (!decision.allowed) {
                 telemetry.record(reqPath, decision.status, decision.reason);
                 handleStrike(threatDetector, telemetry, reqPath, clientIp, decision.reason);
@@ -483,8 +629,8 @@ public class Main {
 
         server.createContext("/api/data", exchange -> {
             if (handleCorsPreflight(exchange, true)) return;
-            handleProtectedRoute(exchange, "/api/data", "USER", true, rateLimiter, threatDetector, guard, telemetry,
-                "{\"status\": \"ALLOWED\", \"message\": \"Standard user data reached!\", \"protected\": true}");
+            handleProtectedRoute(exchange, "/api/data", "GUEST", true, rateLimiter, threatDetector, guard, telemetry,
+                "{\"status\": \"ALLOWED\", \"message\": \"Standard data endpoint reached!\", \"protected\": true}");
         });
 
         server.createContext("/api/admin", exchange -> {
@@ -496,7 +642,7 @@ public class Main {
         server.setExecutor(Executors.newVirtualThreadPerTaskExecutor());
         server.start();
         System.out.println("=====================================================================");
-        System.out.println(" Zero-Trust Gateway (Stage 5: Hardened + Virtual Threads) on " + port);
+        System.out.println(" Zero-Trust Gateway (Stage 6: Hybrid Auth + Hardened) on " + port);
         System.out.println(" User Portal:   http://localhost:" + port + "/");
         System.out.println(" Admin Console: http://localhost:" + port + "/admin");
         System.out.println("=====================================================================");
@@ -553,6 +699,7 @@ public class Main {
     private static boolean isStrikeReason(String reason) {
         if (reason == null) return false;
         return reason.equals("INVALID_ADMIN_KEY")
+                || reason.equals("INVALID_CREDENTIALS")
                 || reason.equals("RATE_LIMIT_EXCEEDED")
                 || reason.equals("TOKEN_BINDING_MISMATCH")
                 || reason.equals("PAYLOAD_TOO_LARGE")
@@ -697,6 +844,11 @@ public class Main {
             }
         }
         return null;
+    }
+
+    private static String escapeJson(String s) {
+        if (s == null) return "";
+        return s.replace("\\", "\\\\").replace("\"", "\\\"");
     }
 
     private static void sendDownload(

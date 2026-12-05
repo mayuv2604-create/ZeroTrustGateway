@@ -46,18 +46,33 @@ public class TokenVault {
     }
 
     public String issueToken(long ttlSeconds, String role) {
-        return issueBoundToken(ttlSeconds, role, "NONE", System.currentTimeMillis());
+        return issueBoundToken(ttlSeconds, role, "NONE", System.currentTimeMillis(), "");
+    }
+
+    public String issueUserToken(long ttlSeconds, String role, String username) {
+        return issueBoundToken(ttlSeconds, role, "NONE", System.currentTimeMillis(), username);
     }
 
     public String issueBoundToken(long ttlSeconds, String role, String bindingHash, long sessionStartMs) {
-        String normalizedRole = "ADMIN".equalsIgnoreCase(role) ? "ADMIN" : "USER";
+        return issueBoundToken(ttlSeconds, role, bindingHash, sessionStartMs, "");
+    }
+
+    public String issueBoundToken(long ttlSeconds, String role, String bindingHash, long sessionStartMs, String subject) {
+        String normalizedRole = normalizeRole(role);
         long expiryTime = System.currentTimeMillis() + (ttlSeconds * 1000L);
         String nonce = UUID.randomUUID().toString().substring(0, 8);
         String safeBinding = (bindingHash == null || bindingHash.isBlank()) ? "NONE" : bindingHash;
+        String safeSubject = (subject == null) ? "" : subject.replace("|", "").trim();
 
-        // Payload format: ROLE|EXPIRY_TIMESTAMP|NONCE|BINDING_HASH|SESSION_START_MS
-        String payload = normalizedRole + "|" + expiryTime + "|" + nonce + "|" + safeBinding + "|" + sessionStartMs;
+        // Payload: ROLE|EXPIRY_TIMESTAMP|NONCE|BINDING_HASH|SESSION_START_MS|SUBJECT
+        String payload = normalizedRole + "|" + expiryTime + "|" + nonce + "|" + safeBinding + "|" + sessionStartMs + "|" + safeSubject;
         return signer.sign(payload);
+    }
+
+    private String normalizeRole(String role) {
+        if ("ADMIN".equalsIgnoreCase(role)) return "ADMIN";
+        if ("GUEST".equalsIgnoreCase(role)) return "GUEST";
+        return "USER";
     }
 
     public RotationResult rotateAdminToken(String oldToken, long newTtlSeconds, String expectedBindingHash) {
@@ -67,7 +82,7 @@ public class TokenVault {
         }
 
         String payload = signer.verifyAndExtractPayload(oldToken);
-        String[] parts = payload.split("\\|");
+        String[] parts = payload.split("\\|", -1);
         if (!"ADMIN".equalsIgnoreCase(parts[0])) {
             return new RotationResult(false, null, 0, 0, "INSUFFICIENT_ROLE");
         }
@@ -81,18 +96,25 @@ public class TokenVault {
 
         long effectiveTtl = Math.min(newTtlSeconds, Math.max(1, remainingMs / 1000L));
         String binding = parts.length >= 4 ? parts[3] : expectedBindingHash;
+        String subject = parts.length >= 6 ? parts[5] : "";
 
-        // Kill old token and mint fresh one preserving original sessionStart
         revokedTokens.add(oldToken);
-        String freshToken = issueBoundToken(effectiveTtl, "ADMIN", binding, sessionStart);
+        String freshToken = issueBoundToken(effectiveTtl, "ADMIN", binding, sessionStart, subject);
         return new RotationResult(true, freshToken, effectiveTtl, remainingMs / 1000L, null);
     }
 
     public String getRole(String token) {
         String payload = signer.verifyAndExtractPayload(token);
         if (payload == null) return null;
-        String[] parts = payload.split("\\|");
+        String[] parts = payload.split("\\|", -1);
         return parts.length >= 1 ? parts[0] : null;
+    }
+
+    public String getSubject(String token) {
+        String payload = signer.verifyAndExtractPayload(token);
+        if (payload == null) return null;
+        String[] parts = payload.split("\\|", -1);
+        return (parts.length >= 6 && !parts[5].isBlank()) ? parts[5] : null;
     }
 
     public boolean isValid(String token) {
@@ -114,7 +136,7 @@ public class TokenVault {
         String payload = signer.verifyAndExtractPayload(token);
         if (payload == null) return "INVALID_SIGNATURE";
 
-        String[] parts = payload.split("\\|");
+        String[] parts = payload.split("\\|", -1);
         if (parts.length < 2) return "INVALID_SIGNATURE";
 
         long now = System.currentTimeMillis();
@@ -125,14 +147,12 @@ public class TokenVault {
             return "INVALID_SIGNATURE";
         }
 
-        // Enforce IP + User-Agent binding if token is bound
         if (parts.length >= 4 && !"NONE".equals(parts[3])) {
             if (expectedBindingHash == null || !parts[3].equals(expectedBindingHash)) {
                 return "TOKEN_BINDING_MISMATCH";
             }
         }
 
-        // Enforce 4-hour absolute session cap for ADMIN tokens
         if ("ADMIN".equalsIgnoreCase(parts[0]) && parts.length >= 5) {
             long sessionStart = extractSessionStart(parts);
             if (now - sessionStart > ADMIN_ABSOLUTE_MAX_MS) {

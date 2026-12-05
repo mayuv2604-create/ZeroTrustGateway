@@ -23,7 +23,7 @@ public class DatabaseManager {
             this.username = null;
             this.password = null;
             this.enabled = false;
-            System.out.println("Database: DATABASE_URL not set. Using local file storage (apps.db + audit.log).");
+            System.out.println("Database: DATABASE_URL not set. Using local file storage (apps.db + audit.log + users.db).");
             return;
         }
 
@@ -98,15 +98,31 @@ public class DatabaseManager {
     }
 
     private void initSchema() {
+        String createUsers = """
+                CREATE TABLE IF NOT EXISTS users (
+                    id BIGSERIAL PRIMARY KEY,
+                    username VARCHAR(32) UNIQUE NOT NULL,
+                    password_salt TEXT NOT NULL,
+                    password_hash TEXT NOT NULL,
+                    role VARCHAR(16) NOT NULL DEFAULT 'USER',
+                    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                )
+                """;
+
         String createApps = """
                 CREATE TABLE IF NOT EXISTS apps (
                     id VARCHAR(64) PRIMARY KEY,
                     name VARCHAR(100) NOT NULL,
                     target_url TEXT NOT NULL,
                     type VARCHAR(20) NOT NULL,
+                    owner_username VARCHAR(32),
                     enabled BOOLEAN NOT NULL DEFAULT TRUE,
                     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
                 )
+                """;
+
+        String alterAppsOwner = """
+                ALTER TABLE apps ADD COLUMN IF NOT EXISTS owner_username VARCHAR(32)
                 """;
 
         String createAuditLogs = """
@@ -120,17 +136,20 @@ public class DatabaseManager {
                     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
                 )
                 """;
-                String createBannedIps = """
-             CREATE TABLE IF NOT EXISTS banned_ips (
-                 ip VARCHAR(64) PRIMARY KEY,
-                 reason TEXT NOT NULL,
-                 strikes INT NOT NULL DEFAULT 0,
-                 banned_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
-             )
-             """;
+
+        String createBannedIps = """
+                CREATE TABLE IF NOT EXISTS banned_ips (
+                    ip VARCHAR(64) PRIMARY KEY,
+                    reason TEXT NOT NULL,
+                    strikes INT NOT NULL DEFAULT 0,
+                    banned_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                )
+                """;
 
         try (Connection conn = getConnection(); Statement stmt = conn.createStatement()) {
+            stmt.execute(createUsers);
             stmt.execute(createApps);
+            stmt.execute(alterAppsOwner);
             stmt.execute(createAuditLogs);
             stmt.execute(createBannedIps);
             System.out.println("Database: Connected to Neon PostgreSQL and verified schema.");
