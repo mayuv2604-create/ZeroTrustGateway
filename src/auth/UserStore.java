@@ -25,9 +25,15 @@ public class UserStore {
 
     private static final Path STORE_FILE = Path.of("users.db");
     private static final Pattern USERNAME_PATTERN = Pattern.compile("^[a-zA-Z0-9_.-]{3,24}$");
+    private static final int MIN_PASSWORD_LENGTH = 8;
+    private static final int MAX_PASSWORD_LENGTH = 128;
     private static final int PBKDF2_ITERATIONS = 100_000;
     private static final int SALT_BYTES = 16;
     private static final int KEY_BITS = 256;
+    private static final byte[] DUMMY_SALT = new byte[] {
+        0x4a, 0x19, 0x7c, 0x22, 0x5f, 0x08, 0x3b, 0x61,
+        0x14, 0x73, 0x2d, 0x55, 0x6e, 0x0c, 0x41, 0x79
+    };
 
     private final DatabaseManager db;
     private final SecureRandom random = new SecureRandom();
@@ -82,7 +88,7 @@ public class UserStore {
         if (!USERNAME_PATTERN.matcher(username).matches()) {
             return new AuthResult(false, null, null, "INVALID_USERNAME_FORMAT");
         }
-        if (rawPassword == null || rawPassword.length() < 8 || rawPassword.length() > 128) {
+        if (rawPassword == null || rawPassword.length() < MIN_PASSWORD_LENGTH || rawPassword.length() > MAX_PASSWORD_LENGTH) {
             return new AuthResult(false, null, null, "WEAK_PASSWORD");
         }
 
@@ -115,11 +121,15 @@ public class UserStore {
     }
 
     public AuthResult login(String rawUsername, String rawPassword) {
-        if (rawUsername == null || rawUsername.isBlank() || rawPassword == null || rawPassword.isEmpty()) {
+        if (rawUsername == null || rawUsername.isBlank()
+                || rawPassword == null || rawPassword.isEmpty()
+                || rawPassword.length() > MAX_PASSWORD_LENGTH) {
             return new AuthResult(false, null, null, "INVALID_CREDENTIALS");
         }
         UserRecord record = usersByLowerName.get(rawUsername.trim().toLowerCase());
         if (record == null) {
+            // Equalize PBKDF2 work to prevent timing-based username enumeration
+            hashPassword(rawPassword, DUMMY_SALT);
             return new AuthResult(false, null, null, "INVALID_CREDENTIALS");
         }
 

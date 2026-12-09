@@ -3,16 +3,17 @@ package vault;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
-import java.util.Set;
+import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
 public class TokenVault {
 
     public static final long ADMIN_ABSOLUTE_MAX_MS = 4L * 60L * 60L * 1000L; // 4-hour shift cap
+    private static final int REVOKED_PRUNE_THRESHOLD = 1_000;
 
     private final TokenSigner signer = new TokenSigner();
-    private final Set<String> revokedTokens = ConcurrentHashMap.newKeySet();
+    private final Map<String, Long> revokedTokens = new ConcurrentHashMap<>();
 
     public static class RotationResult {
         public final boolean success;
@@ -90,7 +91,7 @@ public class TokenVault {
         long sessionStart = extractSessionStart(parts);
         long remainingMs = (sessionStart + ADMIN_ABSOLUTE_MAX_MS) - System.currentTimeMillis();
         if (remainingMs <= 0) {
-            revokedTokens.add(oldToken);
+            addRevoked(oldToken, extractExpiry(parts));
             return new RotationResult(false, null, 0, 0, "SESSION_ABSOLUTE_EXPIRED");
         }
 
@@ -98,7 +99,7 @@ public class TokenVault {
         String binding = parts.length >= 4 ? parts[3] : expectedBindingHash;
         String subject = parts.length >= 6 ? parts[5] : "";
 
-        revokedTokens.add(oldToken);
+        addRevoked(oldToken, extractExpiry(parts));
         String freshToken = issueBoundToken(effectiveTtl, "ADMIN", binding, sessionStart, subject);
         return new RotationResult(true, freshToken, effectiveTtl, remainingMs / 1000L, null);
     }
@@ -131,7 +132,7 @@ public class TokenVault {
 
     public String getFailureReason(String token, String expectedBindingHash) {
         if (token == null || token.isBlank()) return "MISSING_TOKEN";
-        if (revokedTokens.contains(token)) return "TOKEN_REVOKED";
+        if (revokedTokens.containsKey(token)) return "TOKEN_REVOKED";
 
         String payload = signer.verifyAndExtractPayload(token);
         if (payload == null) return "INVALID_SIGNATURE";
@@ -148,7 +149,7 @@ public class TokenVault {
         }
 
         if (parts.length >= 4 && !"NONE".equals(parts[3])) {
-            if (expectedBindingHash == null || !parts[3].equals(expectedBindingHash)) {
+            if (expectedBindingHash == null || !constantTimeEquals(parts[3], expectedBindingHash)) {
                 return "TOKEN_BINDING_MISMATCH";
             }
         }
@@ -164,9 +165,34 @@ public class TokenVault {
     }
 
     public boolean revokeToken(String token) {
-        if (token == null || signer.verifyAndExtractPayload(token) == null) return false;
-        revokedTokens.add(token);
+        if (token == null) return false;
+        String payload = signer.verifyAndExtractPayload(token);
+        if (payload == null) return false;
+        String[] parts = payload.split("\\|", -1);
+        addRevoked(token, extractExpiry(parts));
         return true;
+    }
+
+    public int pruneExpiredRevocations() {
+        long now = System.currentTimeMillis();
+        revokedTokens.entrySet().removeIf(entry -> now > entry.getValue());
+        return revokedTokens.size();
+    }
+
+    private void addRevoked(String token, long expiryTimeMs) {
+        if (revokedTokens.size() >= REVOKED_PRUNE_THRESHOLD) {
+            pruneExpiredRevocations();
+        }
+        revokedTokens.put(token, expiryTimeMs);
+    }
+
+    private long extractExpiry(String[] parts) {
+        if (parts.length >= 2) {
+            try {
+                return Long.parseLong(parts[1]);
+            } catch (NumberFormatException ignored) {}
+        }
+        return System.currentTimeMillis() + 300_000L;
     }
 
     private long extractSessionStart(String[] parts) {
@@ -176,5 +202,12 @@ public class TokenVault {
             } catch (NumberFormatException ignored) {}
         }
         return System.currentTimeMillis();
+    }
+
+    private static boolean constantTimeEquals(String a, String b) {
+        return MessageDigest.isEqual(
+                a.getBytes(StandardCharsets.UTF_8),
+                b.getBytes(StandardCharsets.UTF_8)
+        );
     }
 }

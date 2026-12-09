@@ -13,10 +13,25 @@ import java.util.concurrent.ConcurrentHashMap;
 
 public class ThreatDetector {
 
+    private static final long DEFAULT_STRIKE_TTL_MS = 15L * 60L * 1000L; // 15-minute strike window
+    private static final int DEFAULT_MAX_STRIKE_ENTRIES = 10_000;
+
     private final DatabaseManager db;
     private final int strikeThreshold;
-    private final Map<String, Integer> strikes = new ConcurrentHashMap<>();
+    private final long strikeTtlMs;
+    private final int maxStrikeEntries;
+    private final Map<String, StrikeRecord> strikes = new ConcurrentHashMap<>();
     private final Map<String, BanEntry> bannedIps = new ConcurrentHashMap<>();
+
+    private static class StrikeRecord {
+        int count;
+        long lastStrikeMs;
+
+        StrikeRecord(int count, long lastStrikeMs) {
+            this.count = count;
+            this.lastStrikeMs = lastStrikeMs;
+        }
+    }
 
     public static class BanEntry {
         public final String ip;
@@ -33,8 +48,14 @@ public class ThreatDetector {
     }
 
     public ThreatDetector(DatabaseManager db, int strikeThreshold) {
+        this(db, strikeThreshold, DEFAULT_STRIKE_TTL_MS, DEFAULT_MAX_STRIKE_ENTRIES);
+    }
+
+    public ThreatDetector(DatabaseManager db, int strikeThreshold, long strikeTtlMs, int maxStrikeEntries) {
         this.db = db;
         this.strikeThreshold = strikeThreshold;
+        this.strikeTtlMs = Math.max(1L, strikeTtlMs);
+        this.maxStrikeEntries = Math.max(1, maxStrikeEntries);
         if (useDatabase()) {
             loadBansFromDatabase();
         }
@@ -53,8 +74,24 @@ public class ThreatDetector {
         if (ip == null || ip.isBlank()) return false;
         if (bannedIps.containsKey(ip)) return true;
 
-        int count = strikes.getOrDefault(ip, 0) + 1;
-        strikes.put(ip, count);
+        long now = System.currentTimeMillis();
+        if (strikes.size() >= maxStrikeEntries) {
+            pruneExpiredStrikes(now);
+            if (strikes.size() >= maxStrikeEntries && !strikes.containsKey(ip)) {
+                evictOldestStrike();
+            }
+        }
+
+        StrikeRecord rec = strikes.get(ip);
+        int count;
+        if (rec == null || (now - rec.lastStrikeMs) > strikeTtlMs) {
+            count = 1;
+            strikes.put(ip, new StrikeRecord(count, now));
+        } else {
+            rec.count++;
+            rec.lastStrikeMs = now;
+            count = rec.count;
+        }
 
         if (count >= strikeThreshold) {
             BanEntry entry = new BanEntry(ip, reason, count, Instant.now().toString());
@@ -80,6 +117,11 @@ public class ThreatDetector {
         return true;
     }
 
+    public synchronized int getActiveStrikeCount() {
+        pruneExpiredStrikes(System.currentTimeMillis());
+        return strikes.size();
+    }
+
     public synchronized String toJson() {
         List<String> items = new ArrayList<>();
         for (BanEntry b : bannedIps.values()) {
@@ -89,6 +131,29 @@ public class ThreatDetector {
             ));
         }
         return "{\"threshold\":" + strikeThreshold + ",\"bans\":[" + String.join(",", items) + "]}";
+    }
+
+    private void pruneExpiredStrikes(long now) {
+        var it = strikes.entrySet().iterator();
+        while (it.hasNext()) {
+            if (now - it.next().getValue().lastStrikeMs > strikeTtlMs) {
+                it.remove();
+            }
+        }
+    }
+
+    private void evictOldestStrike() {
+        String oldestIp = null;
+        long oldestTime = Long.MAX_VALUE;
+        for (Map.Entry<String, StrikeRecord> entry : strikes.entrySet()) {
+            if (entry.getValue().lastStrikeMs < oldestTime) {
+                oldestTime = entry.getValue().lastStrikeMs;
+                oldestIp = entry.getKey();
+            }
+        }
+        if (oldestIp != null) {
+            strikes.remove(oldestIp);
+        }
     }
 
     private void loadBansFromDatabase() {
