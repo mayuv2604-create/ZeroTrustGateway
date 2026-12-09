@@ -519,7 +519,16 @@ public class Main {
                 return;
             }
 
-            String remainder = reqPath.substring("/proxy/".length());
+String rawPath = exchange.getRequestURI().getRawPath();
+            String rawQuery = exchange.getRequestURI().getRawQuery();
+            if (rawPath == null || !rawPath.startsWith("/proxy/")) {
+                telemetry.record(reqPath, "BLOCKED", "INVALID_PROXY_PATH");
+                handleStrike(threatDetector, telemetry, reqPath, clientIp, "INVALID_PROXY_PATH");
+                sendJson(exchange, 400, "{\"status\": \"BLOCKED\", \"reason\": \"INVALID_PROXY_PATH\"}", true);
+                return;
+            }
+
+            String remainder = rawPath.substring("/proxy/".length());
             if (remainder.isBlank()) {
                 sendJson(exchange, 400, "{\"status\": \"BLOCKED\", \"reason\": \"MISSING_APP_ID\"}", true);
                 return;
@@ -528,6 +537,13 @@ public class Main {
             int slashIdx = remainder.indexOf('/');
             String appId = (slashIdx == -1) ? remainder : remainder.substring(0, slashIdx);
             String subPath = (slashIdx == -1) ? "" : remainder.substring(slashIdx);
+
+            if (!ProxyRouter.isSafeProxyPath(subPath) || !ProxyRouter.isSafeQueryString(rawQuery)) {
+                telemetry.record(reqPath, "BLOCKED", "INVALID_PROXY_PATH");
+                handleStrike(threatDetector, telemetry, reqPath, clientIp, "INVALID_PROXY_PATH");
+                sendJson(exchange, 400, "{\"status\": \"BLOCKED\", \"reason\": \"INVALID_PROXY_PATH\"}", true);
+                return;
+            }
 
             AppRegistry.AppEntry app = appRegistry.getApp(appId);
             if (app == null) {
@@ -541,7 +557,7 @@ public class Main {
                 return;
             }
 
-            String targetUrl = buildUpstreamUrl(app.targetUrl, subPath, exchange.getRequestURI().getRawQuery());
+            String targetUrl = buildUpstreamUrl(app.targetUrl, subPath, rawQuery);
             byte[] reqBody = new byte[0];
             if ("POST".equalsIgnoreCase(exchange.getRequestMethod())) {
                 reqBody = readBodyLimited(exchange, MAX_REQUEST_BODY_BYTES);

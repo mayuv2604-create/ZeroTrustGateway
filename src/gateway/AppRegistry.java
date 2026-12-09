@@ -94,13 +94,20 @@ public class AppRegistry {
         return apps.get(id);
     }
 
-    public synchronized RegisterResult registerApp(String name, String targetUrl, String ownerUsername) {
+   public synchronized RegisterResult registerApp(String name, String targetUrl, String ownerUsername) {
         if (name == null || name.isBlank()) {
             return new RegisterResult(false, null, "MISSING_APP_NAME");
         }
-        String cleanName = sanitizeField(name.trim());
-        if (cleanName.length() > 40) {
-            cleanName = cleanName.substring(0, 40);
+        String trimmedName = name.trim();
+        if (containsForbiddenFieldChars(trimmedName)) {
+            return new RegisterResult(false, null, "INVALID_APP_NAME");
+        }
+        if (trimmedName.length() > 40) {
+            return new RegisterResult(false, null, "APP_NAME_TOO_LONG");
+        }
+
+        if (targetUrl != null && containsForbiddenFieldChars(targetUrl.trim())) {
+            return new RegisterResult(false, null, "INVALID_TARGET_URL");
         }
 
         String urlError = ProxyRouter.validateTargetUrl(targetUrl);
@@ -108,8 +115,8 @@ public class AppRegistry {
             return new RegisterResult(false, null, urlError);
         }
 
-        String cleanUrl = sanitizeField(targetUrl.trim());
-        String slug = cleanName.toLowerCase().replaceAll("[^a-z0-9]+", "-").replaceAll("^-|-$", "");
+        String cleanName = trimmedName;
+        String cleanUrl = targetUrl.trim();        String slug = cleanName.toLowerCase().replaceAll("[^a-z0-9]+", "-").replaceAll("^-|-$", "");
         if (slug.isEmpty()) slug = "app";
         if (slug.length() > 16) slug = slug.substring(0, 16);
 
@@ -330,6 +337,15 @@ public class AppRegistry {
         } catch (IOException e) {
             System.err.println("Warning: Failed to save apps.db: " + e.getMessage());
         }
+    }
+    private boolean containsForbiddenFieldChars(String s) {
+        for (int i = 0; i < s.length(); i++) {
+            char c = s.charAt(i);
+            if (c == '|' || c < 0x20 || c == 0x7F) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private String sanitizeField(String s) {
