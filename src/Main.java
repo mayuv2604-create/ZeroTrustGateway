@@ -20,6 +20,9 @@ import java.security.MessageDigest;
 import java.util.concurrent.Executors;
 import telemetry.TelemetryLogger;
 import vault.TokenVault;
+import gateway.UpstreamSigner;
+import java.util.HashSet;
+import java.util.Set;
 
 public class Main {
 
@@ -29,12 +32,14 @@ public class Main {
 
     public static void main(String[] args) throws IOException {
         final TokenVault vault;
+        final UpstreamSigner upstreamSigner;
         try {
             adminKeyBytes = loadRequiredSecret("ADMIN_KEY", MIN_SECRET_LENGTH);
             byte[] gatewaySecretBytes = loadRequiredSecret("GATEWAY_SECRET", MIN_SECRET_LENGTH);
             if (MessageDigest.isEqual(adminKeyBytes, gatewaySecretBytes)) {
                 throw new IllegalStateException("ADMIN_KEY and GATEWAY_SECRET must not be identical.");
             }
+            upstreamSigner = loadOptionalUpstreamSigner(adminKeyBytes, gatewaySecretBytes);
             vault = new TokenVault();
         } catch (IllegalStateException e) {
             System.err.println("STARTUP ERROR: " + e.getMessage());
@@ -53,7 +58,7 @@ public class Main {
         RateLimiter rateLimiter = new RateLimiter(5, 10);
         ThreatDetector threatDetector = new ThreatDetector(db, 5);
         AppRegistry appRegistry = new AppRegistry(db);
-        ProxyRouter proxyRouter = new ProxyRouter();
+       ProxyRouter proxyRouter = new ProxyRouter(upstreamSigner);
 
         HttpServer server = HttpServer.create(new InetSocketAddress(port), 0);
 
@@ -549,9 +554,16 @@ public class Main {
             }
             String reqContentType = exchange.getRequestHeaders().getFirst("Content-Type");
 
-            ProxyRouter.ProxyResult proxyResult = proxyRouter.forward(
-                    exchange.getRequestMethod(), targetUrl, reqBody, reqContentType
-            );
+           String token = guard.extractToken(exchange);
+String callerRole = vault.getRole(token);
+String callerUser = vault.getSubject(token);
+if (callerUser == null || callerUser.isBlank()) {
+    callerUser = "GUEST".equalsIgnoreCase(callerRole) ? "guest" : "unknown";
+}
+
+ProxyRouter.ProxyResult proxyResult = proxyRouter.forward(
+        exchange.getRequestMethod(), targetUrl, reqBody, reqContentType, callerUser, callerRole
+);
 
             if (!proxyResult.success) {
                 telemetry.record(reqPath, "BLOCKED", proxyResult.errorReason, proxyResult.latencyMs);
@@ -780,6 +792,43 @@ public class Main {
             combined += (combined.contains("?") ? "&" : "?") + rawQuery;
         }
         return combined;
+    }
+    private static UpstreamSigner loadOptionalUpstreamSigner(byte[] adminKey, byte[] gatewaySecret) {
+        String rawSecret = System.getenv("UPSTREAM_AUTH_SECRET");
+        String rawHosts = System.getenv("UPSTREAM_SIGNED_HOSTS");
+        boolean hasSecret = rawSecret != null && !rawSecret.isBlank();
+        boolean hasHosts = rawHosts != null && !rawHosts.isBlank();
+
+        if (!hasSecret && !hasHosts) {
+            return null;
+        }
+        if (!hasSecret) {
+            throw new IllegalStateException(
+                "UPSTREAM_SIGNED_HOSTS is set, so UPSTREAM_AUTH_SECRET (min " + MIN_SECRET_LENGTH + " chars) is required."
+            );
+        }
+
+        String trimmedSecret = rawSecret.trim();
+        if (trimmedSecret.length() < MIN_SECRET_LENGTH) {
+            throw new IllegalStateException(
+                "UPSTREAM_AUTH_SECRET is too short. Minimum length is " + MIN_SECRET_LENGTH + " characters."
+            );
+        }
+        byte[] upstreamBytes = trimmedSecret.getBytes(StandardCharsets.UTF_8);
+        if (MessageDigest.isEqual(upstreamBytes, adminKey) || MessageDigest.isEqual(upstreamBytes, gatewaySecret)) {
+            throw new IllegalStateException(
+                "UPSTREAM_AUTH_SECRET must be distinct from ADMIN_KEY and GATEWAY_SECRET."
+            );
+        }
+
+        Set<String> hosts = new HashSet<>();
+        if (hasHosts) {
+            for (String part : rawHosts.split(",")) {
+                String host = part.trim();
+                if (!host.isEmpty()) hosts.add(host);
+            }
+        }
+        return new UpstreamSigner(trimmedSecret, hosts);
     }
 
     private static byte[] loadRequiredSecret(String envName, int minLength) {

@@ -11,3 +11,4 @@ users.db
 .env
 .env.*
 !.env.example
+out-tests/

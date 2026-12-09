@@ -10,6 +10,7 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.time.Duration;
+import java.util.Locale;
 
 public class ProxyRouter {
 
@@ -17,8 +18,14 @@ public class ProxyRouter {
     private static final int MAX_RESPONSE_BYTES = 2 * 1024 * 1024; // 2 MB upstream cap
 
     private final HttpClient httpClient;
+    private final UpstreamSigner upstreamSigner;
 
     public ProxyRouter() {
+        this(null);
+    }
+
+    public ProxyRouter(UpstreamSigner upstreamSigner) {
+        this.upstreamSigner = upstreamSigner;
         this.httpClient = HttpClient.newBuilder()
                 .connectTimeout(Duration.ofSeconds(8))
                 .followRedirects(HttpClient.Redirect.NEVER)
@@ -69,7 +76,7 @@ public class ProxyRouter {
             return "MISSING_HOST";
         }
 
-        String lowerHost = host.toLowerCase();
+        String lowerHost = host.toLowerCase(Locale.ROOT);
         if (lowerHost.equals("localhost")
                 || lowerHost.endsWith(".local")
                 || lowerHost.endsWith(".internal")) {
@@ -112,10 +119,17 @@ public class ProxyRouter {
     }
 
     public ProxyResult forward(String method, String targetUrl, byte[] requestBody, String contentType) {
+        return forward(method, targetUrl, requestBody, contentType, "", "");
+    }
+
+    public ProxyResult forward(
+            String method, String targetUrl, byte[] requestBody, String contentType,
+            String callerUser, String callerRole) {
         long startNs = System.nanoTime();
         String currentUrl = targetUrl;
         String currentMethod = method;
         byte[] currentBody = requestBody;
+        String initialOrigin = null;
 
         try {
             for (int hop = 0; hop <= MAX_REDIRECTS; hop++) {
@@ -127,17 +141,37 @@ public class ProxyRouter {
                 }
 
                 URI currentUri = URI.create(currentUrl.trim());
+                if (hop == 0) {
+                    initialOrigin = extractOrigin(currentUri);
+                }
+                boolean sameOrigin = initialOrigin != null && initialOrigin.equals(extractOrigin(currentUri));
+
+                String effectiveMethod = "POST".equalsIgnoreCase(currentMethod) ? "POST" : "GET";
+                byte[] effectiveBody = ("POST".equals(effectiveMethod) && currentBody != null)
+                        ? currentBody
+                        : new byte[0];
+
                 HttpRequest.Builder reqBuilder = HttpRequest.newBuilder()
                         .uri(currentUri)
                         .timeout(Duration.ofSeconds(12))
                         .header("User-Agent", "ZeroTrust-API-Gateway/5.0")
                         .header("Accept", "application/json, text/plain, */*");
 
-                if ("POST".equalsIgnoreCase(currentMethod)) {
+                if (upstreamSigner != null && sameOrigin && upstreamSigner.shouldSignHost(currentUri.getHost())) {
+                    UpstreamSigner.SignedHeaders signed = upstreamSigner.signRequest(
+                            effectiveMethod, currentUri, effectiveBody, callerUser, callerRole
+                    );
+                    reqBuilder.header(UpstreamSigner.HEADER_TIMESTAMP, signed.timestamp);
+                    reqBuilder.header(UpstreamSigner.HEADER_NONCE, signed.nonce);
+                    reqBuilder.header(UpstreamSigner.HEADER_USER, signed.user);
+                    reqBuilder.header(UpstreamSigner.HEADER_ROLE, signed.role);
+                    reqBuilder.header(UpstreamSigner.HEADER_SIGNATURE, signed.signature);
+                }
+
+                if ("POST".equals(effectiveMethod)) {
                     String ct = (contentType != null && !contentType.isBlank()) ? contentType : "application/json";
                     reqBuilder.header("Content-Type", ct);
-                    byte[] safeBody = (currentBody != null) ? currentBody : new byte[0];
-                    reqBuilder.POST(HttpRequest.BodyPublishers.ofByteArray(safeBody));
+                    reqBuilder.POST(HttpRequest.BodyPublishers.ofByteArray(effectiveBody));
                 } else {
                     reqBuilder.GET();
                 }
@@ -196,6 +230,16 @@ public class ProxyRouter {
             long latencyMs = (System.nanoTime() - startNs) / 1_000_000L;
             return new ProxyResult(false, 502, "application/json", new byte[0], latencyMs, "UPSTREAM_UNREACHABLE");
         }
+    }
+
+    private static String extractOrigin(URI uri) {
+        String scheme = uri.getScheme() == null ? "" : uri.getScheme().toLowerCase(Locale.ROOT);
+        String host = uri.getHost() == null ? "" : uri.getHost().toLowerCase(Locale.ROOT);
+        int port = uri.getPort();
+        if (port == -1) {
+            port = "https".equals(scheme) ? 443 : 80;
+        }
+        return scheme + "://" + host + ":" + port;
     }
 
     private static boolean isRedirectStatus(int status) {
