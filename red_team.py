@@ -1,14 +1,17 @@
 import concurrent.futures
 import http.client
 import json
+import os
 import sys
 import time
 import urllib.parse
 
 HOST = "127.0.0.1"
-PORT = 8080
-ADMIN_KEY = sys.argv[1] if len(sys.argv) > 1 else "ZeroTrust_LocalAdmin_2026!"
-
+PORT = int(os.environ.get("PORT", "8080"))
+ADMIN_KEY = sys.argv[1] if len(sys.argv) > 1 else os.environ.get("ADMIN_KEY", "").strip()
+if not ADMIN_KEY:
+    print("ERROR: Provide ADMIN_KEY via CLI argument or ADMIN_KEY environment variable.")
+    sys.exit(1)
 results = []
 
 
@@ -57,7 +60,23 @@ def check_server_up():
 
 
 def setup_legit_tokens():
-    _, body, _ = send_req("GET", "/token/issue", src_ip="127.0.0.2")
+    creds = json.dumps({"username": "redteam_user", "password": "RedTeam_Pass_2026!"}).encode("utf-8")
+    code, body, _ = send_req(
+        "POST", "/auth/signup",
+        headers={"Content-Type": "application/json"},
+        body=creds,
+        src_ip="127.0.0.2",
+    )
+    if code == 409:
+        code, body, _ = send_req(
+            "POST", "/auth/login",
+            headers={"Content-Type": "application/json"},
+            body=creds,
+            src_ip="127.0.0.2",
+        )
+    if code not in (200, 201):
+        print(f"ERROR: Could not mint baseline USER token (HTTP {code}: {body}).")
+        sys.exit(1)
     user_token = parse_json(body).get("token", "")
 
     admin_headers = {
@@ -70,7 +89,6 @@ def setup_legit_tokens():
         sys.exit(1)
     admin_token = parse_json(body).get("token", "")
     return user_token, admin_token
-
 
 # ==============================================================================
 # HACKER 1: THE INFILTRATOR (Auth, HMAC Integrity, RBAC, Token Binding)

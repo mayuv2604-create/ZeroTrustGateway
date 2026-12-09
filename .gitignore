@@ -8,3 +8,6 @@ bin/
 audit.log
 apps.db
 users.db
+.env
+.env.*
+!.env.example

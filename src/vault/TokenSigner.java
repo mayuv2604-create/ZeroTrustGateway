@@ -9,17 +9,27 @@ import javax.crypto.spec.SecretKeySpec;
 public class TokenSigner {
 
     private static final String HMAC_ALGO = "HmacSHA256";
+    private static final int MIN_SECRET_LENGTH = 32;
     private final byte[] secretKey;
 
     public TokenSigner() {
-        // Reads secret from Render environment variable, or falls back to a local dev key
-        String envSecret = System.getenv("GATEWAY_SECRET");
-        String key = (envSecret != null && !envSecret.isBlank())
-                ? envSecret
-                : "ZeroTrustGateway_LocalDev_Secret_2026!";
-        this.secretKey = key.getBytes(StandardCharsets.UTF_8);
+        this(System.getenv("GATEWAY_SECRET"));
     }
 
+    public TokenSigner(String secret) {
+        if (secret == null || secret.isBlank()) {
+            throw new IllegalStateException(
+                "Missing required GATEWAY_SECRET environment variable (min " + MIN_SECRET_LENGTH + " chars)."
+            );
+        }
+        String trimmed = secret.trim();
+        if (trimmed.length() < MIN_SECRET_LENGTH) {
+            throw new IllegalStateException(
+                "GATEWAY_SECRET is too short. Minimum length is " + MIN_SECRET_LENGTH + " characters."
+            );
+        }
+        this.secretKey = trimmed.getBytes(StandardCharsets.UTF_8);
+    }
     public String sign(String payload) {
         String encodedPayload = Base64.getUrlEncoder().withoutPadding()
                 .encodeToString(payload.getBytes(StandardCharsets.UTF_8));

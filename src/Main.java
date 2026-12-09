@@ -24,15 +24,30 @@ import vault.TokenVault;
 public class Main {
 
     private static final int MAX_REQUEST_BODY_BYTES = 1024 * 1024; // 1 MB cap
-    private static final byte[] ADMIN_KEY_BYTES = loadAdminKey();
+    private static final int MIN_SECRET_LENGTH = 32;
+    private static volatile byte[] adminKeyBytes;
 
     public static void main(String[] args) throws IOException {
+        final TokenVault vault;
+        try {
+            adminKeyBytes = loadRequiredSecret("ADMIN_KEY", MIN_SECRET_LENGTH);
+            byte[] gatewaySecretBytes = loadRequiredSecret("GATEWAY_SECRET", MIN_SECRET_LENGTH);
+            if (MessageDigest.isEqual(adminKeyBytes, gatewaySecretBytes)) {
+                throw new IllegalStateException("ADMIN_KEY and GATEWAY_SECRET must not be identical.");
+            }
+            vault = new TokenVault();
+        } catch (IllegalStateException e) {
+            System.err.println("STARTUP ERROR: " + e.getMessage());
+            System.err.println("See .env.example for required environment variables.");
+            System.exit(1);
+            return;
+        }
+
         String portEnv = System.getenv("PORT");
         int port = (portEnv != null && !portEnv.isBlank()) ? Integer.parseInt(portEnv) : 8080;
 
         DatabaseManager db = new DatabaseManager();
         UserStore userStore = new UserStore(db);
-        TokenVault vault = new TokenVault();
         GatewayGuard guard = new GatewayGuard(vault);
         TelemetryLogger telemetry = new TelemetryLogger(db);
         RateLimiter rateLimiter = new RateLimiter(5, 10);
@@ -767,19 +782,27 @@ public class Main {
         return combined;
     }
 
-    private static byte[] loadAdminKey() {
-        String envKey = System.getenv("ADMIN_KEY");
-        String key = (envKey != null && !envKey.isBlank())
-                ? envKey
-                : "ZeroTrust_LocalAdmin_2026!";
-        return key.getBytes(StandardCharsets.UTF_8);
+    private static byte[] loadRequiredSecret(String envName, int minLength) {
+        String value = System.getenv(envName);
+        if (value == null || value.isBlank()) {
+            throw new IllegalStateException(
+                "Missing required " + envName + " environment variable (min " + minLength + " chars)."
+            );
+        }
+        String trimmed = value.trim();
+        if (trimmed.length() < minLength) {
+            throw new IllegalStateException(
+                envName + " is too short. Minimum length is " + minLength + " characters."
+            );
+        }
+        return trimmed.getBytes(StandardCharsets.UTF_8);
     }
 
     private static boolean isValidAdminKey(String providedKey) {
-        if (providedKey == null || providedKey.isBlank()) return false;
+        if (providedKey == null || providedKey.isBlank() || adminKeyBytes == null) return false;
         return MessageDigest.isEqual(
                 providedKey.getBytes(StandardCharsets.UTF_8),
-                ADMIN_KEY_BYTES
+                adminKeyBytes
         );
     }
 
