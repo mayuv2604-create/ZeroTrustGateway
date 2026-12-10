@@ -1,0 +1,19 @@
+# Version control & IDE metadata
+.git
+.gitignore
+.vscode
+.idea
+
+# Secrets & local runtime state (never bake into image layers)
+.env
+.env.*
+!.env.example
+*.db
+*.log
+
+# Local build outputs, unit tests & red-team harness
+out
+out-tests
+tests
+red_team.py
+README.md
