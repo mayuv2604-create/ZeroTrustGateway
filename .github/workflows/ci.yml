@@ -1,0 +1,61 @@
+name: Security CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  build-and-test:
+    name: Build & Security Unit Tests
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Compile gateway and security test suites
+        run: |
+          mkdir -p out out-tests
+          javac -cp "lib/*" -d out $(find src -name "*.java")
+          javac -cp "out:lib/*" -d out-tests tests/*.java
+
+      - name: Run security unit tests
+        env:
+          GATEWAY_SECRET: "ci-test-gateway-secret-0123456789abcdef0123456789"
+          ADMIN_KEY: "ci-test-admin-key-0123456789abcdef0123456789abcd"
+          UPSTREAM_AUTH_SECRET: "ci-test-upstream-secret-0123456789abcdef012345"
+        run: |
+          java -cp "out:out-tests:lib/*" tests.UpstreamSignerTest
+          java -cp "out:out-tests:lib/*" tests.SsrfAndPathTest
+          java -cp "out:out-tests:lib/*" tests.AuthAndMemoryTest
+
+  docker-verify:
+    name: Docker Hardening Verification
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Build multi-stage Docker image
+        run: docker build -t ztg-ci:test .
+
+      - name: Verify non-root runtime user (UID 10001)
+        run: |
+          UID_OUT=$(docker run --rm --entrypoint id ztg-ci:test -u)
+          echo "Container UID: $UID_OUT"
+          test "$UID_OUT" = "10001"
+
+      - name: Verify fail-closed startup without required secrets
+        run: |
+          if docker run --rm ztg-ci:test; then
+            echo "ERROR: Container booted without required secrets"
+            exit 1
+          fi
+          echo "Verified: container refused to start without required secrets."

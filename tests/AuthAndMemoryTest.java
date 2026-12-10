@@ -44,6 +44,16 @@ public class AuthAndMemoryTest {
         assertTrue(vault.pruneExpiredRevocations() == 0, "Expired revoked token must be pruned from memory");
         assertTrue("TOKEN_EXPIRED".equals(vault.getFailureReason(shortTok)), "Pruned expired token must still fail as TOKEN_EXPIRED");
 
+        // 5. ThreatDetector: bounded bannedIps map evicts oldest entry at capacity
+        ThreatDetector boundedBans = new ThreatDetector(null, 1, 60_000, 100, 2);
+        assertTrue(boundedBans.recordStrike("198.51.100.10", "TEST"), "IP 1 should be banned");
+        assertTrue(boundedBans.recordStrike("198.51.100.11", "TEST"), "IP 2 should be banned");
+        assertTrue(boundedBans.recordStrike("198.51.100.12", "TEST"), "IP 3 should be banned");
+        assertTrue(boundedBans.getBannedCount() == 2, "Banned map must stay capped at maxBannedEntries (2)");
+        assertTrue(!boundedBans.isBanned("198.51.100.10"), "Oldest ban should be evicted");
+        assertTrue(boundedBans.isBanned("198.51.100.11") && boundedBans.isBanned("198.51.100.12"),
+                "Newest bans should remain active");
+
         System.out.println("ALL AUTH & ANTI-DOS MEMORY HARDENING TESTS PASSED!");
     }
 
